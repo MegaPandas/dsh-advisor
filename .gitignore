@@ -1,0 +1,15 @@
+# Dependencies and generated files
+node_modules/
+/lib/
+coverage/
+*.tsbuildinfo
+*.tgz
+/.codegraph/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+/.aws/
+/.agents/
+/.codex/
