@@ -124,6 +124,8 @@ test('runAdvisorConsultation switches to tool-free synthesis at maxSteps', async
     assert.equal(result.stepsUsed, 1)
     assert.equal(result.advice, 'Synthesized final advice after maxSteps.')
     assert.deepEqual(llm.requests[0].tools.map(t => t.name), ['read'])
+    assert.match(llm.requests[0].system, /last inspection round/)
+    assert.doesNotMatch(llm.requests[1].system, /last inspection round/)
     assert.equal(llm.requests[1].tools, undefined)
   } finally {
     await fsp.rm(dir, { recursive: true, force: true })

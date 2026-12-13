@@ -68,6 +68,11 @@ const ADVISOR_SYSTEM_PROMPT = [
   '3. Surface concrete risks, counterexamples, missed constraints, or simpler alternatives, citing exact file paths and line numbers you observed.',
   '4. Keep your final recommendation concise and high-signal (~300-700 tokens): lead with your direct verdict, then key risks/evidence, then concrete next steps.',
   '',
+  'File checks:',
+  '- Read a small, relevant range with limit. Use line numbers from the brief or grep matches when available. Otherwise start at line 1.',
+  '- Never guess a large offset to discover file length or read the tail. For the last N lines, use offset=max(1, totalLines - N + 1). If the length is unknown and another round will be available, read with limit=1 to get the line count.',
+  '- If more evidence is needed, follow the suggested continuation offset. If the output was cut off, resume from the last visible line with a smaller limit. Stop at end of file.',
+  '',
   'Constraints:',
   '- You are strictly read-only. Never claim to have edited files or executed tests/builds.',
   '- Do not invent file paths, symbol names, or behaviors you did not observe in the brief or tool outputs.',
@@ -121,6 +126,7 @@ async function runSingleLlmTurn(
   config: AdvisorEffectiveConfig,
   messages: RequestMessage[],
   tools: ToolSchema[],
+  lastInspection: boolean,
   sessionId: SessionId | undefined,
   signal: AbortSignal,
 ): Promise<BlockAssembler> {
@@ -134,7 +140,9 @@ async function runSingleLlmTurn(
     const stream = prepared.stream({
       ...prepared.config,
       messages: [...messages],
-      system: ADVISOR_SYSTEM_PROMPT,
+      system: lastInspection
+        ? ADVISOR_SYSTEM_PROMPT + '\nThis is the last inspection round. Only request evidence you can use directly. Skip probes that require a follow-up read.'
+        : ADVISOR_SYSTEM_PROMPT,
       ...(tools.length ? { tools } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       purpose: 'advisor',
@@ -214,7 +222,8 @@ export async function runAdvisorConsultation(
         steps: [...trace],
       })
 
-      const turn = await runSingleLlmTurn(deps.llm, config, messages, tools, input.sessionId, combinedSignal)
+      const lastInspection = tools.length > 0 && step === config.maxSteps
+      const turn = await runSingleLlmTurn(deps.llm, config, messages, tools, lastInspection, input.sessionId, combinedSignal)
       mergeUsage(usageAcc, turn.usage)
       const blocks = turn.blocks()
       const toolCalls = blocks.filter((b): b is ToolCallBlock => b.type === 'tool-call')
