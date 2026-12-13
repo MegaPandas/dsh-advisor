@@ -191,8 +191,8 @@ export interface ClientContext extends CordisContext {
   }
   remote: {
     $on(event: string, listener: (...args: unknown[]) => void): () => void
-    session: {
-      modelCatalog(signal?: AbortSignal): Promise<RemoteResult<ModelCatalog>>
+    models: {
+      catalog(): Promise<RemoteResult<ModelCatalog>>
     }
     commands: {
       execute(sessionId: SessionId, line: string, attachments: readonly unknown[]): Promise<RemoteResult<unknown>>

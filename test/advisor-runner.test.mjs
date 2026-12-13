@@ -5,22 +5,19 @@ import path from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { AdvisorError, runAdvisorConsultation } from '../src/advisor-runner.ts'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolsService from '@deepseek-ai/dsh-tools'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
-import { createScriptedLlm, makeSyntheticExec, registerRead } from './helpers.mjs'
+import { createAdvisorPipeline } from '../src/readonly-tools.ts'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { createScriptedLlm, installServices, makeSyntheticExec, registerRead } from './helpers.mjs'
 
 async function setup(t, dir) {
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolsService)
+  await installServices(ctx)
   registerRead(ctx, dir)
   const agent = { id: 'session', ctx }
   const exec = makeSyntheticExec(new AbortController().signal)
-  const toolSet = await ctx.tools.resolve({ agent, signal: exec.signal, modelSelection: { provider: 'mock', model: 'strong' } })
-  t.after(() => toolSet.dispose())
-  return { pipeline: new ToolExecutionPipeline(ctx), exec: { ...exec, agent, toolSet } }
+  const toolStep = ToolStep.capture(ctx.tools, agent)
+  return { pipeline: createAdvisorPipeline(ctx), exec: { ...exec, agent, toolStep } }
 }
 
 async function* chunksOf(chunks) {

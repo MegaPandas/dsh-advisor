@@ -26,7 +26,7 @@ function injectPluginStyles(): void {
 export const inject = [
   'slots',
   'remote',
-  'remote.session',
+  'remote.models',
   'remote.commands',
   'locale',
   'configForms',

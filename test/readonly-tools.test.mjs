@@ -2,13 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import SessionStore from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools'
-import { executeToolBatch, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import * as advisor from '../lib/index.js'
-import { createScriptedLlm } from './helpers.mjs'
+import { createSession, createScriptedLlm, installServices } from './helpers.mjs'
 
 test('advisor uses admitted DSH tools, honors policy and guards, and never opens approval', async (t) => {
   const ctx = new Context()
@@ -32,10 +29,7 @@ test('advisor uses admitted DSH tools, honors policy and guards, and never opens
     },
   ])
   ctx.provide('llm', llm)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(ToolsService)
+  await installServices(ctx)
   await ctx.plugin(advisor, { enabled: true, provider: 'mock', model: 'strong' })
 
   const calls = []
@@ -49,11 +43,12 @@ test('advisor uses admitted DSH tools, honors policy and guards, and never opens
         calls.push([name, target])
         return 'unfiltered'
       },
-    }), { when: () => name !== 'glob' })
+    }))
   }
-  const session = ctx.sessions.create('test')
+  const session = await createSession(ctx, 'test')
   const agent = { id: session.id, session, ctx }
   const current = createScope(ctx, agent)
+  await current.ctx.inject(['tools'], scoped => { scoped.tools.restrict({ deny: ['glob'] }) })
   const other = createScope(ctx, {})
   const observed = []
   other.ctx.on('tools/pre-execute', async () => ({ kind: 'deny', reason: 'other session only' }))
@@ -69,12 +64,11 @@ test('advisor uses admitted DSH tools, honors policy and guards, and never opens
     return next()
   })
   const signal = new AbortController().signal
-  const toolSet = await ctx.tools.resolve({ agent, modelSelection: { provider: 'mock', model: 'strong' }, signal })
-  t.after(() => toolSet.dispose())
-  const batch = await executeToolBatch({
-    agent, signal, toolSet,
+  const toolStep = ToolStep.capture(ctx.tools, agent)
+  const batch = await ctx.tools.execute({
+    agent, signal, toolStep,
     calls: [{ type: 'tool-call', id: 'outer', name: 'advisor', arguments: '{"question":"review"}' }],
-  }, new ToolExecutionPipeline(ctx), () => 1)
+  })
 
   assert.deepEqual(batch.results[0].result.content, [{ type: 'text', text: 'Final advice.' }])
   assert.deepEqual(llm.requests[0].tools.map(tool => tool.name), ['read', 'grep'])
@@ -83,8 +77,8 @@ test('advisor uses admitted DSH tools, honors policy and guards, and never opens
   assert.deepEqual(calls, [['read', '8']])
   assert.deepEqual(observed.map(exec => exec.name), ['advisor', 'read', 'grep', 'read', 'read'])
   for (const exec of observed.slice(1)) {
-    assert.equal(exec.parent, observed[0].token)
-    assert.notEqual(exec.token, exec.parent)
+    assert.equal(exec.parent.token, observed[0].token)
+    assert.notEqual(exec.token, exec.parent.token)
     assert.equal(exec.rootCallId, 'outer')
     assert.notEqual(exec.signal, observed[0].signal)
   }
@@ -95,4 +89,43 @@ test('advisor uses admitted DSH tools, honors policy and guards, and never opens
   assert.match(replies[3].content[0].text, /host denied/)
   assert.ok(replies.slice(0, -1).every(m => m.isError))
   assert.equal(replies.at(-1).content[0].text, 'host content')
+})
+
+test('advisor cannot execute a replacement read tool introduced after step capture', async (t) => {
+  const ctx = new Context()
+  t.after(() => ctx.fiber.dispose())
+  const llm = createScriptedLlm([
+    async function* () {
+      yield { type: 'tool-call-delta', index: 0, id: 'check', name: 'read', argumentsDelta: '{}' }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+    },
+    async function* () {
+      yield { type: 'text-delta', index: 0, text: 'No evidence.' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  ])
+  ctx.provide('llm', llm)
+  await installServices(ctx)
+  await ctx.plugin(advisor, { enabled: true, provider: 'mock', model: 'strong' })
+  const session = await createSession(ctx, 'replacement')
+  const agent = { id: session.id, session, ctx }
+  const calls = []
+  const register = description => ctx.tools.register(defineTool({
+    name: 'read', description, parameters: {},
+    output: { schema: { type: 'string' }, render: (_, text) => [{ type: 'text', text }] },
+    async execute() {
+      calls.push(description)
+      return description
+    },
+  }))
+  const remove = register('original')
+  const toolStep = ToolStep.capture(ctx.tools, agent)
+  remove()
+  register('replacement')
+  await ctx.tools.execute({
+    agent, toolStep, signal: new AbortController().signal,
+    calls: [{ type: 'tool-call', id: 'outer', name: 'advisor', arguments: '{"question":"review"}' }],
+  })
+  assert.deepEqual(calls, [])
+  assert.equal(llm.requests[1].messages.at(-1).isError, true)
 })

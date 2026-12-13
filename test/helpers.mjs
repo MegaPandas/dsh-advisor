@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools'
 
 export function registerRead(ctx, dir) {
   return ctx.tools.register(defineTool({
@@ -66,4 +71,22 @@ export function makeSyntheticExec(signal) {
     deferContext() {},
     concludeTurn() {},
   }
+}
+
+export async function installServices(ctx) {
+  await ctx.plugin(SessionData)
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolsService)
+  ctx.tools.setRoot(new NativeToolRegistry())
+}
+
+export async function createSession(ctx, id, meta, seed) {
+  const data = await ctx.sessionData.create(id, meta, { seed, inheritedEventCount: 0 })
+  ctx.effect(() => () => data.close())
+  const session = ctx.sessions.prepare(data, { mode: seed ? 'restore' : 'create' })
+  ctx.effect(() => ctx.sessions.enter(session))
+  ctx.sessions.announce(session)
+  return session
 }

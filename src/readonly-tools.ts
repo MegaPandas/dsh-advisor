@@ -1,14 +1,24 @@
+import type { Context } from '@deepseek-ai/cordis'
 import { ToolCallId, type ToolCallBlock, type ToolSchema } from '@deepseek-ai/dsh-llm'
 import { projectToolSchema, type ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 
 const READONLY_TOOLS = ['read', 'grep', 'glob']
 const MAX_RESULT_CHARS = 16_000
 
+export function createAdvisorPipeline(ctx: Context): ToolExecutionPipeline {
+  // Recheck the declared definition at dispatch, with no interactive approval channel.
+  return new ToolExecutionPipeline(ctx.isolate('approval'), {
+    get(name, scope, step) {
+      const tool = ctx.tools.get(name, scope)
+      return tool && step?.declares(tool) ? tool : undefined
+    },
+  })
+}
+
 export function advisorTools(exec: ToolRunContext): ToolSchema[] {
-  const visible = exec.toolSet?.view(exec.agent)
   return READONLY_TOOLS.flatMap((name) => {
-    const tool = visible?.get(name)
+    const tool = exec.toolStep?.declarations.find(entry => entry.name === name)
     return tool ? [projectToolSchema(tool, true)] : []
   })
 }
@@ -40,16 +50,16 @@ export async function runCheck(
   args: unknown,
   signal: AbortSignal,
 ): Promise<{ ok: boolean; output: string }> {
-  if (!READONLY_TOOLS.includes(call.name) || !outer.toolSet?.view(outer.agent).has(call.name)) {
+  if (!READONLY_TOOLS.includes(call.name) || !outer.toolStep?.declarations.some(entry => entry.name === call.name)) {
     return { ok: false, output: `Tool "${call.name}" is unavailable to the advisor.` }
   }
 
   const prepared = await pipeline.prepare({
     callId: ToolCallId(`${outer.callId}:${call.id}`),
     rootCallId: outer.rootCallId,
-    parent: outer.token,
+    parent: { token: outer.token, host: outer.host },
     agent: outer.agent,
-    toolSet: outer.toolSet,
+    toolStep: outer.toolStep,
     name: call.name,
     arguments: args,
     signal,

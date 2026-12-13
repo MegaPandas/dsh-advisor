@@ -1,6 +1,6 @@
 # DSH Advisor
 
-DSH Advisor 为 DeepSeek Harness（DSH `0.2.2-rc.5`）提供第二意见。主模型可以在架构取舍、复杂排障、高风险变更复核或用户明确要求时调用 `advisor`。顾问独立核对简报，向主模型返回建议正文。
+DSH Advisor 为 DeepSeek Harness（DSH `0.3.0-rc.1`）提供第二意见。主模型可以在架构取舍、复杂排障、高风险变更复核或用户明确要求时调用 `advisor`。顾问独立核对简报，向主模型返回建议正文。
 
 ## 使用
 

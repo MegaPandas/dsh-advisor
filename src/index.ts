@@ -1,7 +1,7 @@
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-llm'
-import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
@@ -9,8 +9,8 @@ import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import z from '@deepseek-ai/schemastery'
+import { createAdvisorPipeline } from './readonly-tools.ts'
 import { AdvisorError, runAdvisorConsultation, type AdvisorProgressUpdate } from './advisor-runner.ts'
 import {
   COMMAND_NAME,
@@ -220,8 +220,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return mergeAdvisorConfig(defaults, override)
   }
 
-  // DSH still evaluates scoped policies and guards. An "ask" has no interactive channel here.
-  const pipeline = new ToolExecutionPipeline(ctx.isolate('approval'))
+  const pipeline = createAdvisorPipeline(ctx)
 
   const advisorTool = defineTool({
     name: TOOL_NAME,
@@ -375,8 +374,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   })
 
-  ctx.tools.register(advisorTool, {
-    when: ({ agent }) => isAdvisorReady(resolveEffectiveConfig(agent.session)),
+  // Unscoped catalog queries need the definition even before a session enables it.
+  const visible = (scope?: object) => scope === undefined ||
+    ('session' in scope && isAdvisorReady(resolveEffectiveConfig(scope.session as Session)))
+  ctx.tools.include({
+    get: (name, scope) => name === TOOL_NAME && visible(scope) ? advisorTool : undefined,
+    getAll: scope => visible(scope) ? [advisorTool] : [],
   })
 
   ctx.systemPrompt.section({
@@ -385,10 +388,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     interpolate: false,
     text: (context) => {
       if (context.agent === undefined) return ''
-      if (context.toolSet !== undefined) {
-        return context.toolSet.view(context.agent).has(TOOL_NAME) ? MAIN_MODEL_ADVISOR_GUIDANCE : ''
-      }
-      return isAdvisorReady(resolveEffectiveConfig(context.agent.session)) ? MAIN_MODEL_ADVISOR_GUIDANCE : ''
+      const declared = context.toolStep?.declares(advisorTool) ?? ctx.tools.get(TOOL_NAME, context.agent) === advisorTool
+      return declared ? MAIN_MODEL_ADVISOR_GUIDANCE : ''
     },
   })
 

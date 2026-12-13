@@ -40,7 +40,7 @@ export function createCatalogStore(ctx: ClientContext): CatalogStore {
     emit()
 
     try {
-      const response = await ctx.remote.session.modelCatalog()
+      const response = await ctx.remote.models.catalog()
       if (disposed || currentGen !== generation) return
       if (response.ok) {
         state = {

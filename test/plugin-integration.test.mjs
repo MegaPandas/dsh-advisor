@@ -8,12 +8,11 @@ import * as zod from 'zod'
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { pluginRecordOf } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import ToolsService from '@deepseek-ai/dsh-tools'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import * as advisorPlugin from '../lib/index.js'
-import { createScriptedLlm, makeSyntheticExec, registerRead } from './helpers.mjs'
+import { createSession, createScriptedLlm, installServices, makeSyntheticExec, registerRead } from './helpers.mjs'
 
 async function* chunksOf(chunks) {
   for (const c of chunks) {
@@ -70,10 +69,7 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
     },
   })
 
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(ToolsService)
+  await installServices(ctx)
   await ctx.plugin(CommandRuntime)
   registerRead(ctx, dir)
   await ctx.plugin(advisorPlugin)
@@ -81,14 +77,8 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
   try {
     assert.equal(settingsPresentation.auto, false)
 
-    // Minimal tool executor so SystemPrompt.assemble() can inspect tools cleanly
-    ctx.tools.setExecutor({
-      describe: (defs) => ({ schemas: defs }),
-      async execute() { throw new Error('unused') },
-    })
-
-    const sessionA = ctx.sessions.create('session-a', { meta: { cwd: dir } })
-    const sessionB = ctx.sessions.create('session-b', { meta: { cwd: dir } })
+    const sessionA = await createSession(ctx, 'session-a', { cwd: dir })
+    const sessionB = await createSession(ctx, 'session-b', { cwd: dir })
     const makeAgent = (session) => ({ id: session.id, session, ctx })
     const agentA = makeAgent(sessionA)
     const agentB = makeAgent(sessionB)
@@ -96,9 +86,9 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
     const ac = new AbortController()
 
     // 1. Default off: advisor tool & rendered system prompt hidden on both sessions
-    const toolsOffA = await ctx.tools.resolve({ agent: agentA, modelSelection: modelSel, signal: ac.signal })
-    assert.equal(toolsOffA.view(agentA).has('advisor'), false)
-    const promptOffA = await ctx.systemPrompt.assemble({ agent: agentA, modelSelection: modelSel, toolSet: toolsOffA, signal: ac.signal })
+    const toolsOffA = ToolStep.capture(ctx.tools, agentA)
+    assert.equal(toolsOffA.declarations.some(tool => tool.name === 'advisor'), false)
+    const promptOffA = await ctx.systemPrompt.assemble({ scope: agentA, agent: agentA, modelSelection: modelSel, toolStep: toolsOffA, signal: ac.signal })
     assert.equal(promptOffA.sections.find((s) => s.name === 'dsh-advisor')?.text, '')
     assert.equal(renderPrompt(promptOffA).includes('Advisor Tool'), false)
 
@@ -115,13 +105,13 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
     assert.match(switchRes.result.text, /advisor on · mock\/strong \(high\) · session override/)
 
     // Session A now exposes advisor tool & guidance; Session B remains off
-    const toolsOnA = await ctx.tools.resolve({ agent: agentA, modelSelection: modelSel, signal: ac.signal })
-    assert.equal(toolsOnA.view(agentA).has('advisor'), true)
-    const promptOnA = await ctx.systemPrompt.assemble({ agent: agentA, modelSelection: modelSel, toolSet: toolsOnA, signal: ac.signal })
+    const toolsOnA = ToolStep.capture(ctx.tools, agentA)
+    assert.equal(toolsOnA.declarations.some(tool => tool.name === 'advisor'), true)
+    const promptOnA = await ctx.systemPrompt.assemble({ scope: agentA, agent: agentA, modelSelection: modelSel, toolStep: toolsOnA, signal: ac.signal })
     assert.equal(renderPrompt(promptOnA).includes('Advisor Tool'), true)
 
-    const toolsOffB = await ctx.tools.resolve({ agent: agentB, modelSelection: modelSel, signal: ac.signal })
-    assert.equal(toolsOffB.view(agentB).has('advisor'), false)
+    const toolsOffB = ToolStep.capture(ctx.tools, agentB)
+    assert.equal(toolsOffB.declarations.some(tool => tool.name === 'advisor'), false)
 
     // 3. Emitted plugin records are marked ignorable for V4 reload and preserve Session A state on restore
     const stateEvents = sessionA.snapshotEvents().filter((e) => e.type === 'plugin:dsh-advisor/state')
@@ -131,12 +121,7 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
       assert.ok(pluginRecordOf(ev))
     }
 
-    const restoredA = ctx.sessions.prepare('restored-a', {
-      seed: sessionA.snapshotEvents(),
-      meta: { ...sessionA.header, id: 'restored-a' },
-      inheritedEventCount: 0,
-      eventState: 'shared-frozen',
-    })
+    const restoredA = await createSession(ctx, 'restored-a', { cwd: dir }, sessionA.snapshotEvents())
     assert.equal(
       ctx.sessionProjections.snapshot(restoredA, ['dsh-advisor:state']).values['dsh-advisor:state'].model,
       'strong',
@@ -156,11 +141,11 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
       source: { kind: 'user' },
     }), { surfaceOp: 'append' })
 
-    const advisorDef = toolsOnA.view(agentA).get('advisor')
+    const advisorDef = toolsOnA.declarations.find(tool => tool.name === 'advisor')
     const execCtx = {
       ...makeSyntheticExec(ac.signal),
       agent: agentA,
-      toolSet: toolsOnA,
+      toolStep: toolsOnA,
     }
     const toolResult = await advisorDef.execute({
       question: 'Could this migration lock writes?',
@@ -201,8 +186,8 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
     const resetRes = await ctx.commands.execute(agentA, '/advisor reset', [], ac.signal)
     assert.equal(resetRes.result.kind, 'success')
     assert.match(resetRes.result.text, /advisor off .* global default/)
-    const toolsAfterReset = await ctx.tools.resolve({ agent: agentA, modelSelection: modelSel, signal: ac.signal })
-    assert.equal(toolsAfterReset.view(agentA).has('advisor'), false)
+    const toolsAfterReset = ToolStep.capture(ctx.tools, agentA)
+    assert.equal(toolsAfterReset.declarations.some(tool => tool.name === 'advisor'), false)
   } finally {
     await ctx.fiber.dispose()
     await fsp.rm(dir, { recursive: true, force: true })
@@ -263,7 +248,7 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
     },
     remote: {
       $on: () => () => {},
-      session: { modelCatalog: async () => ({ ok: true, value: { default: { provider: 'mock', model: 'm' }, routableProviders: ['mock'], groups: [], failures: [] } }) },
+      models: { catalog: async () => ({ ok: true, value: { default: { provider: 'mock', model: 'm' }, routableProviders: ['mock'], groups: [], failures: [] } }) },
       commands: { execute: async () => ({ ok: true, value: { commandId: '1', result: { kind: 'success' } } }) },
     },
     on: () => () => {},
@@ -277,6 +262,11 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
   }
 
   exported.apply(fakeClientCtx)
+  assert.ok(exported.inject.includes('remote.models'))
+  await new Promise(resolve => setImmediate(resolve))
+  const catalog = registeredSlots[0].spec.inject().hooks.advisorCatalog.getSnapshot()
+  assert.equal(catalog.status, 'ready')
+  assert.equal(catalog.catalog.default.model, 'm')
   assert.deepEqual(
     registeredSlots.map((s) => ({ name: s.spec.name, key: s.spec.key, id: s.spec.id })),
     [
