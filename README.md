@@ -56,3 +56,7 @@ pnpm test
 ```bash
 dsh plugin --profile web add "$PWD"
 ```
+
+## License
+
+本项目采用 [MIT 许可证](./LICENSE)。

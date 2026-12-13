@@ -2,7 +2,20 @@
   "name": "@megapandas/dsh-advisor",
   "version": "0.1.0",
   "description": "Read-only second-opinion advisor plugin bundle (Host + Web UI + /advisor command) for DeepSeek Harness",
+  "author": "MegaPandas",
   "license": "MIT",
+  "homepage": "https://github.com/MegaPandas/dsh-advisor#readme",
+  "bugs": {
+    "url": "https://github.com/MegaPandas/dsh-advisor/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "advisor",
+    "second-opinion"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MegaPandas/dsh-advisor.git"
