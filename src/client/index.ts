@@ -44,7 +44,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
     name: 'plugins.bundle.config',
-    key: PLUGIN_ID,
+    key: '@megapandas/dsh-advisor',
     locale: NS,
     inject: () => ({
       hooks: {

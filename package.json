@@ -1,13 +1,25 @@
 {
-  "name": "dsh-advisor",
+  "name": "@megapandas/dsh-advisor",
   "version": "0.1.0",
   "description": "Read-only second-opinion advisor plugin bundle (Host + Web UI + /advisor command) for DeepSeek Harness",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MegaPandas/dsh-advisor.git"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "tag": "latest"
+  },
   "type": "module",
   "main": "lib/index.js",
-  "types": "src/index.ts",
+  "types": "lib/types/index.d.ts",
   "exports": {
-    ".": "./lib/index.js",
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
@@ -18,6 +30,8 @@
     "lib/index.js.map",
     "lib/client.js",
     "lib/client.js.map",
+    "lib/types/index.d.ts",
+    "lib/types/shared.d.ts",
     "README.md"
   ],
   "dsh": {
@@ -43,7 +57,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "tsc --noEmit false --declaration --emitDeclarationOnly --outDir lib/types && node scripts/build.mjs",
+    "prepack": "npm run build && npm test",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs"
   },

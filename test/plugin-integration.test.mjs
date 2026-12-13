@@ -212,7 +212,7 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
   vm.runInNewContext(clientCode, sandbox)
 
   assert.equal(registeredModules.length, 1)
-  assert.equal(registeredModules[0].id, 'dsh-advisor')
+  assert.equal(registeredModules[0].id, '@megapandas/dsh-advisor')
 
   const exported = registeredModules[0].factory((id) => {
     if (id === 'react') {
@@ -270,7 +270,7 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
   assert.deepEqual(
     registeredSlots.map((s) => ({ name: s.spec.name, key: s.spec.key, id: s.spec.id })),
     [
-      { name: 'plugins.bundle.config', key: 'dsh-advisor', id: undefined },
+      { name: 'plugins.bundle.config', key: '@megapandas/dsh-advisor', id: undefined },
       { name: 'conversation.input.right', key: undefined, id: 'advisor' },
       { name: 'tool.call.toolview', key: 'advisor', id: undefined },
     ],
