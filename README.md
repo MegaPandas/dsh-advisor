@@ -1,18 +1,22 @@
 # DSH Advisor
 
-DSH Advisor 为 DeepSeek Harness（DSH `0.3.0-rc.1`）提供第二意见。主模型可以在架构取舍、复杂排障、高风险变更复核或用户明确要求时调用 `advisor`。顾问独立核对简报，向主模型返回建议正文。
+[![npm 版本](https://img.shields.io/npm/v/@megapandas/dsh-advisor)](https://www.npmjs.com/package/@megapandas/dsh-advisor)
 
-## 安装
+DSH Advisor 是 DeepSeek Harness 的只读顾问插件。主模型可调用 `advisor`，让另一模型独立核查架构方案、排障思路或高风险变更。
+
+## 安装与更新
+
+适用于 DSH Web `0.3.0-rc.1`，需要 Node.js 22 或更高版本。
 
 ```bash
-dsh plugin --profile web add @megapandas/dsh-advisor
+dsh plugin --profile web add @megapandas/dsh-advisor@latest
 ```
 
-重启 DSH Web 后，在插件设置中配置顾问。
+重启 DSH Web，在插件设置中选择顾问模型并启用。输入 `/advisor status` 查看当前配置。
 
 ## 使用
 
-在插件设置中选择顾问模型，按需调整思考强度、查证轮数和超时，保存全局默认设置。默认关闭。只有启用且已选定模型时，主模型才能看到 `advisor` 工具和调用提示。
+顾问默认关闭。插件设置中的模型、思考强度、查证轮数和超时是全局默认值。
 
 输入框旁的顾问控件仅修改当前会话。它会显示当前生效的模型，并标明是否沿用全局默认设置。选择模型会启用顾问。也可以使用以下命令。
 
