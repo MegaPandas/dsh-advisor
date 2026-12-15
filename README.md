@@ -6,7 +6,7 @@ DSH Advisor 是 DeepSeek Harness 的只读顾问插件。主模型可调用 `adv
 
 ## 安装与更新
 
-适用于 DSH Web `0.3.0-rc.1`，需要 Node.js 22 或更高版本。
+适用于 DSH Web `>=0.3.0-rc.1 <0.4.0`，需要 Node.js 22 或更高版本。
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-advisor@latest
