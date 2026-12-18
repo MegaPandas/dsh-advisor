@@ -6,9 +6,7 @@
 
 DSH Advisor is a read-only plugin for DeepSeek Harness inspired by MiniMax Code. The primary model can call `advisor` to get a second opinion on design decisions, debugging hypotheses, or risky changes.
 
-![The primary model handles the user’s request and can ask the advisor to check files using read, grep, and glob.](./docs/images/overview.svg)
-
-[Getting started](#getting-started) · [Session commands](#session-commands) · [Data and permissions](#data-and-permissions) · [Consultation limits](#consultation-limits) · [Local development](#local-development) · [MIT license](./LICENSE)
+[Getting started](#getting-started) · [Session commands](#session-commands) · [How a consultation works](#how-a-consultation-works) · [Data and permissions](#data-and-permissions) · [Consultation limits](#consultation-limits) · [Local development](#local-development) · [MIT license](./LICENSE)
 
 ## Getting started
 
@@ -40,9 +38,27 @@ The advisor control and these commands affect only the current session. The sess
 | `/advisor effort default` | Use the model’s default reasoning effort. |
 | `/advisor reset` | Clear all session overrides and restore global defaults. |
 
-## Data and permissions
+## How a consultation works
 
-![The primary model asks a question. The advisor checks available evidence, weighs the findings, and returns advice to the primary model.](./docs/images/consultation.svg)
+Enabling the advisor and selecting a model makes the tool available. The primary model decides when to call it. The advisor can answer from the brief alone.
+
+```mermaid
+flowchart TD
+    A["Primary model calls advisor"] --> B["Advisor reviews the brief and any results"]
+    B --> C{"Requests checks?"}
+    C -->|No| D{"Nonempty answer?"}
+    C -->|Yes| E["DSH applies tool policies and returns results or errors"]
+    E --> F{"Round limit reached?"}
+    F -->|No| B
+    F -->|Yes| G["Request a final answer without tools"]
+    G --> D
+    D -->|Yes| H["Return advice to the primary model"]
+    D -->|No| I["Return a tool error"]
+```
+
+For example, if the advisor requests one search and two file reads in a single response, all three checks count as one round.
+
+## Data and permissions
 
 For each consultation, the selected advisor model receives a brief and the results of any checks.
 
