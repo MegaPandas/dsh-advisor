@@ -45,7 +45,8 @@
     "lib/client.js.map",
     "lib/types/index.d.ts",
     "lib/types/shared.d.ts",
-    "README.md"
+    "README.md",
+    "README.zh-CN.md"
   ],
   "dsh": {
     "manifestVersion": 1,
