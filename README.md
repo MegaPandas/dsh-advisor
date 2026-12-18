@@ -2,7 +2,7 @@
 
 [![npm 版本](https://img.shields.io/npm/v/@megapandas/dsh-advisor)](https://www.npmjs.com/package/@megapandas/dsh-advisor)
 
-DSH Advisor 是 DeepSeek Harness 的只读顾问插件。主模型可调用 `advisor`，让另一模型独立核查架构方案、排障思路或高风险变更。
+DSH Advisor 是一款受 MiniMax Code 启发的 DeepSeek Harness 只读顾问插件。主模型可调用 `advisor`，让另一模型独立核查架构方案、排障思路或高风险变更。
 
 ## 安装与更新
 
