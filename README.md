@@ -1,6 +1,6 @@
 # DSH Advisor
 
-**English** · [简体中文](./README.zh-CN.md)
+**English** · [简体中文](./docs/README.zh-CN.md)
 
 [![npm version](https://img.shields.io/npm/v/@megapandas/dsh-advisor)](https://www.npmjs.com/package/@megapandas/dsh-advisor)
 

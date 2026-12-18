@@ -1,12 +1,12 @@
 # DSH Advisor
 
-[English](./README.md) · **简体中文**
+[English](../README.md) · **简体中文**
 
 [![npm 版本](https://img.shields.io/npm/v/@megapandas/dsh-advisor)](https://www.npmjs.com/package/@megapandas/dsh-advisor)
 
 DSH Advisor 是受 MiniMax Code 启发的 DeepSeek Harness 只读顾问插件。主模型可以调用 `advisor`，请另一模型独立核查架构方案、排障思路或高风险改动。
 
-[安装与启用](#安装与启用) · [会话命令](#会话命令) · [数据与权限](#数据与权限) · [咨询限制](#咨询限制) · [本地开发](#本地开发) · [MIT 许可证](./LICENSE)
+[安装与启用](#安装与启用) · [会话命令](#会话命令) · [数据与权限](#数据与权限) · [咨询限制](#咨询限制) · [本地开发](#本地开发) · [MIT 许可证](../LICENSE)
 
 ## 安装与启用
 
