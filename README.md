@@ -42,19 +42,7 @@ The advisor control and these commands affect only the current session. The sess
 
 Enabling the advisor and selecting a model makes the tool available. The primary model decides when to call it. The advisor can answer from the brief alone.
 
-```mermaid
-flowchart TD
-    A["Primary model calls advisor"] --> B["Advisor reviews the brief and any results"]
-    B --> C{"Requests checks?"}
-    C -->|No| D{"Nonempty answer?"}
-    C -->|Yes| E["DSH applies tool policies and returns results or errors"]
-    E --> F{"Round limit reached?"}
-    F -->|No| B
-    F -->|Yes| G["Request a final answer without tools"]
-    G --> D
-    D -->|Yes| H["Return advice to the primary model"]
-    D -->|No| I["Return a tool error"]
-```
+![The advisor can answer directly or run read-only checks before returning advice to the primary model.](./docs/images/consultation.svg)
 
 For example, if the advisor requests one search and two file reads in a single response, all three checks count as one round.
 

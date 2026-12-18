@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="408" viewBox="0 0 900 408" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">Advisor consultation</title>
+  <desc id="desc">The primary model sends a brief. The advisor may check files before returning advice.</desc>
+  <rect x="1" y="1" width="898" height="406" rx="18" fill="#fafbfd" stroke="#dce2ec"/>
+  <g font-family="Arial, Noto Sans CJK SC, sans-serif" text-anchor="middle" font-size="18" fill="#253854">
+    <g font-weight="700" font-size="20">
+      <rect x="30" y="24" width="220" height="50" rx="10" fill="#e1ebfc"/>
+      <text x="140" y="56" fill="#204e95">Primary model</text>
+      <rect x="340" y="24" width="220" height="50" rx="10" fill="#eae6fc"/>
+      <text x="450" y="56" fill="#523b9f">Advisor</text>
+      <rect x="650" y="24" width="220" height="50" rx="10" fill="#d9f2ee"/>
+      <text x="760" y="56" fill="#11665e">DSH read-only tools</text>
+    </g>
+    <rect x="30" y="165" width="840" height="146" rx="12" fill="#eef2f9" stroke="#c6d1e2" stroke-dasharray="6 5"/>
+    <path d="M140 74V165M140 311V382M450 74V382M760 74V311" stroke="#a1aec4" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <rect x="444" y="131" width="12" height="232" rx="5" fill="#c6bbf5" stroke="#7965c3"/>
+    <rect x="754" y="217" width="12" height="61" rx="5" fill="#90d6cb" stroke="#308b80"/>
+    <text x="295" y="115">Question and brief</text>
+    <path d="M140 131H434" stroke="#3265b3" stroke-width="2.5"/>
+    <path d="M444 131L431 124V138Z" fill="#3265b3"/>
+    <g text-anchor="start">
+      <text x="60" y="212" font-size="20" font-weight="700">Optional checks</text>
+      <text x="60" y="246" fill="#465b78">Up to maxSteps rounds</text>
+      <text x="60" y="279" font-family="monospace" font-size="17" fill="#11665e">read · grep · glob</text>
+    </g>
+    <text x="605" y="203">Read or search files</text>
+    <path d="M456 217H744" stroke="#7151bc" stroke-width="2.5"/>
+    <path d="M754 217L741 210V224Z" fill="#7151bc"/>
+    <text x="605" y="264">Results or errors</text>
+    <path d="M754 278H464" stroke="#198074" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M456 278L469 271V285Z" fill="#198074"/>
+    <text x="295" y="348">Final advice</text>
+    <path d="M444 363H149" stroke="#7151bc" stroke-width="2.5" stroke-dasharray="7 5"/>
+    <path d="M140 363L153 356V370Z" fill="#7151bc"/>
+  </g>
+</svg>
