@@ -46,7 +46,8 @@
     "lib/types/index.d.ts",
     "lib/types/shared.d.ts",
     "README.md",
-    "docs/README.zh-CN.md"
+    "docs/README.zh-CN.md",
+    "docs/images/*.svg"
   ],
   "dsh": {
     "manifestVersion": 1,

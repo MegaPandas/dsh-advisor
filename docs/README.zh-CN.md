@@ -6,6 +6,8 @@
 
 DSH Advisor 是受 MiniMax Code 启发的 DeepSeek Harness 只读顾问插件。主模型可以调用 `advisor`，请另一模型独立核查架构方案、排障思路或高风险改动。
 
+![主模型处理用户请求，可请顾问通过 read、grep 和 glob 只读查证文件。](./images/overview.zh-CN.svg)
+
 [安装与启用](#安装与启用) · [会话命令](#会话命令) · [数据与权限](#数据与权限) · [咨询限制](#咨询限制) · [本地开发](#本地开发) · [MIT 许可证](../LICENSE)
 
 ## 安装与启用
@@ -39,6 +41,8 @@ dsh plugin --profile web add @megapandas/dsh-advisor@latest
 | `/advisor reset` | 清除当前会话的所有单独设置，重新沿用全局设置 |
 
 ## 数据与权限
+
+![主模型提出问题，顾问按需查证、综合证据，再将建议返回主模型。](./images/consultation.zh-CN.svg)
 
 每次咨询时，所选顾问模型会收到一份简报和后续查证结果。
 

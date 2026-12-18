@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="284" viewBox="0 0 960 284" xml:lang="en" role="img" aria-labelledby="title">
+  <title id="title">How the primary model consults the advisor</title>
+  <g font-family="Arial, Noto Sans CJK SC, sans-serif" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
+    <defs>
+      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1" fill="#859bd6" opacity=".18"/></pattern>
+      <radialGradient id="halo"><stop stop-color="#687dec" stop-opacity=".38"/><stop offset="1" stop-color="#687dec" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="960" height="284" rx="20" fill="#101932"/>
+    <rect width="960" height="284" rx="20" fill="url(#grid)"/>
+    <g fill="none" stroke-width="2" stroke="#90bfff">
+      <path d="M158 123H245m-7-6 7 6-7 6M406 103H554m-7-6 7 6-7 6"/>
+      <path stroke="#c1a8ff" d="M554 143H406m7-6-7 6 7 6M715 123H802m-7-6 7 6-7 6"/>
+    </g>
+    <text x="201" y="108" fill="#bcd8ff" font-size="18" font-weight="400">Request</text>
+    <text x="480" y="87" fill="#bcd8ff" font-size="18" font-weight="400">Question</text>
+    <text x="480" y="173" fill="#d4c0ff" font-size="18" font-weight="400">Advice</text>
+    <text x="759" y="108" fill="#d4c0ff" font-size="18" font-weight="400">Checks</text>
+    <g stroke="#9bcbff" stroke-width="3" fill="#192d51">
+      <circle cx="110" cy="123" r="37"/>
+      <circle cx="110" cy="114" r="10"/>
+      <path d="M91 141C93 122 127 122 129 141" fill="none"/>
+    </g>
+    <g transform="translate(330 123)" stroke="#83c6ff" stroke-width="2">
+      <circle r="88" fill="url(#halo)" stroke="none"/>
+      <circle r="76" fill="none" stroke-opacity=".32" stroke-dasharray="2 8"/>
+      <path d="M-53 14 0-14 53 14V27L0 55-53 27Z" fill="#172343"/>
+      <path d="M-53 14 0 42 53 14M0 42V55" fill="none"/>
+      <path d="M-53 -5 0-33 53-5V7L0 35-53 7Z" fill="#285aa0"/>
+      <path d="M-53 -5 0 23 53-5M0 23V35" fill="none"/>
+      <path d="M-53 -24 0-52 53-24V-12L0 16-53-12Z" fill="#285aa0"/>
+      <path d="M-53 -24 0-52 53-24 0 4Z" fill="#83c6ff"/>
+      <path d="M-21-24 0-35 21-24 0-13ZM-9-24 0-19 9-24 0-29Z" fill="#111b36" stroke="none"/>
+    </g>
+    <g transform="translate(630 123)" stroke="#c5a7ff" stroke-width="2">
+      <circle r="88" fill="url(#halo)" stroke="none"/>
+      <circle r="76" fill="none" stroke-opacity=".32" stroke-dasharray="2 8"/>
+      <path d="M-53 14 0-14 53 14V27L0 55-53 27Z" fill="#172343"/>
+      <path d="M-53 14 0 42 53 14M0 42V55" fill="none"/>
+      <path d="M-53 -5 0-33 53-5V7L0 35-53 7Z" fill="#6546ab"/>
+      <path d="M-53 -5 0 23 53-5M0 23V35" fill="none"/>
+      <path d="M-53 -24 0-52 53-24V-12L0 16-53-12Z" fill="#6546ab"/>
+      <path d="M-53 -24 0-52 53-24 0 4Z" fill="#c5a7ff"/>
+      <path d="M0-42Q3-26 28-24Q3-22 0-6Q-3-22-28-24Q-3-26 0-42Z" fill="#111b36" stroke="none"/>
+    </g>
+    <g transform="translate(850 123)" stroke="#c5a7ff" stroke-width="3">
+      <path d="M-32 23V-25H-9L0-16H31V23Z" fill="#493a79"/>
+      <path d="M-32 23-25-7H38L31 23Z" fill="#29234f"/>
+      <path d="M-5 8H14" stroke="#eee5ff"/>
+    </g>
+    <text x="110" y="232" fill="#f3f6ff" font-size="21" font-weight="700">User</text>
+    <text x="330" y="232" fill="#f3f6ff" font-size="21" font-weight="700">Primary model</text>
+    <text x="630" y="232" fill="#f3f6ff" font-size="21" font-weight="700">Advisor</text>
+    <text x="850" y="232" fill="#f3f6ff" font-size="21" font-weight="700">Read-only tools</text>
+    <text x="850" y="259" fill="#d4c0ff" font-size="16" font-weight="400">read · grep · glob</text>
+  </g>
+</svg>

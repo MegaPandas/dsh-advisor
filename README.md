@@ -6,6 +6,8 @@
 
 DSH Advisor is a read-only plugin for DeepSeek Harness inspired by MiniMax Code. The primary model can call `advisor` to get a second opinion on design decisions, debugging hypotheses, or risky changes.
 
+![The primary model handles the user’s request and can ask the advisor to check files using read, grep, and glob.](./docs/images/overview.svg)
+
 [Getting started](#getting-started) · [Session commands](#session-commands) · [Data and permissions](#data-and-permissions) · [Consultation limits](#consultation-limits) · [Local development](#local-development) · [MIT license](./LICENSE)
 
 ## Getting started
@@ -39,6 +41,8 @@ The advisor control and these commands affect only the current session. The sess
 | `/advisor reset` | Clear all session overrides and restore global defaults. |
 
 ## Data and permissions
+
+![The primary model asks a question. The advisor checks available evidence, weighs the findings, and returns advice to the primary model.](./docs/images/consultation.svg)
 
 For each consultation, the selected advisor model receives a brief and the results of any checks.
 

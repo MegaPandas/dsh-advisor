@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="204" viewBox="0 0 960 204" xml:lang="zh-CN" role="img" aria-labelledby="title">
+  <title id="title">咨询流程</title>
+  <g font-family="Arial, Noto Sans CJK SC, sans-serif" text-anchor="middle" stroke-linejoin="round" stroke-linecap="round">
+    <rect width="958" height="202" x="1" y="1" rx="18" fill="#f5f7ff" stroke="#d6def3" stroke-width="2"/>
+    <g transform="translate(120 0)">
+      <path d="M54 60H186m-8-7 8 7-8 7" stroke="#8293b8" stroke-width="2" fill="none"/>
+      <circle cy="60" r="34" fill="#2659a8" fill-opacity=".09"/>
+      <path transform="translate(0 60)" d="M-18-14H18V10H-6L-15 18V10H-18ZM-9-5H9M-9 2H2" stroke="#2659a8" stroke-width="2.6" fill="none"/>
+      <text x="0" y="133" fill="#17284d" font-size="23" font-weight="700">提出问题</text>
+      <text x="0" y="165" fill="#425679" font-size="17" font-weight="400">主模型提供简报</text>
+    </g>
+    <g transform="translate(360 0)">
+      <path d="M54 60H186m-8-7 8 7-8 7" stroke="#8293b8" stroke-width="2" fill="none"/>
+      <circle cy="60" r="34" fill="#6741af" fill-opacity=".09"/>
+      <path transform="translate(0 60)" d="M9 9 19 19M-17-4A13 13 0 1 0 9-4A13 13 0 1 0-17-4ZM-9-4H1M-4-9V1" stroke="#6741af" stroke-width="2.6" fill="none"/>
+      <text x="0" y="133" fill="#17284d" font-size="23" font-weight="700">独立查证</text>
+      <text x="0" y="165" fill="#425679" font-size="17" font-weight="400">按需使用只读工具</text>
+    </g>
+    <g transform="translate(600 0)">
+      <path d="M54 60H186m-8-7 8 7-8 7" stroke="#8293b8" stroke-width="2" fill="none"/>
+      <circle cy="60" r="34" fill="#6741af" fill-opacity=".09"/>
+      <path transform="translate(0 60)" d="M-17-10-12-5-4-15M2-10H17M-17 5-12 10-4 0M2 5H17M2 15H12" stroke="#6741af" stroke-width="2.6" fill="none"/>
+      <text x="0" y="133" fill="#17284d" font-size="23" font-weight="700">综合证据</text>
+      <text x="0" y="165" fill="#425679" font-size="17" font-weight="400">评估发现与风险</text>
+    </g>
+    <g transform="translate(840 0)">
+
+      <circle cy="60" r="34" fill="#2659a8" fill-opacity=".09"/>
+      <path transform="translate(0 60)" d="M-17-3-4-16M-17-3-4 10M-17-3H5Q17-3 17 9V16" stroke="#2659a8" stroke-width="2.6" fill="none"/>
+      <text x="0" y="133" fill="#17284d" font-size="23" font-weight="700">返回建议</text>
+      <text x="0" y="165" fill="#425679" font-size="17" font-weight="400">交由主模型判断</text>
+    </g>
+  </g>
+</svg>
