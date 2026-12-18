@@ -16,6 +16,10 @@ DSH Advisor 是受 MiniMax Code 启发的 DeepSeek Harness 只读顾问插件。
 dsh plugin --profile web add @megapandas/dsh-advisor@latest
 ```
 
+从 Advisor 0.3.0 起，**按 DSH 版本号的前两位选择 Advisor**。例如，DSH 0.3.x 用户应选择 Advisor 0.3.x 中的最新版。两者的修订号独立递增。具体兼容范围见所选版本 `package.json` 中的 `engines.dsh`。
+
+如果 `@latest` 需要更高版本的 DSH，请从 [npm 版本列表](https://www.npmjs.com/package/@megapandas/dsh-advisor?activeTab=versions) 选择兼容版本，将上面命令中的 `@latest` 替换为 `@` 加完整版本号。
+
 顾问默认关闭。启用前请确认所选模型可以接收[本轮请求和查证结果](#数据与权限)。
 
 - 要**仅在当前会话启用**，在输入框旁的顾问控件中选择模型即可。

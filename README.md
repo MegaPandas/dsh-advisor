@@ -16,6 +16,10 @@ Requires DSH Web `>=0.3.0-rc.1 <0.4.0` and Node.js 22 or later. Run this command
 dsh plugin --profile web add @megapandas/dsh-advisor@latest
 ```
 
+**Choosing a version.** Starting with Advisor 0.3.0, match the first two version numbers to DSH. For example, use the latest Advisor 0.3.x with DSH 0.3.x. Patch numbers advance independently. Check `engines.dsh` in the selected release’s `package.json` for the exact supported range.
+
+If `@latest` targets a newer DSH version, replace it in the command above with an exact version from the [npm version list](https://www.npmjs.com/package/@megapandas/dsh-advisor?activeTab=versions).
+
 The advisor is off by default. Before enabling it, make sure you can share [the current request and check results](#data-and-permissions) with the selected model.
 
 - **For this session only**, select a model using the advisor control next to the chat input.
