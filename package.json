@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "description": "A read-only advisor for DeepSeek Harness that lets the main agent ask a second model to review design decisions, debugging hypotheses, and risky changes.",
   "author": "MegaPandas",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "homepage": "https://github.com/MegaPandas/dsh-advisor#readme",
   "bugs": {
     "url": "https://github.com/MegaPandas/dsh-advisor/issues"
