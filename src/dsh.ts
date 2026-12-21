@@ -14,7 +14,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { advisorTools, describeCheck, runCheck } from './readonly-tools.ts'
-import type { AdvisorEffectiveConfig, AdvisorPresentationMeta, AdvisorTraceStep } from './shared.ts'
+import type { AdvisorPresentationMeta, AdvisorTraceStep, DshSelection } from './shared.ts'
 
 declare module '@deepseek-ai/dsh-llm/types' {
   interface LlmRequestPurposeMap {
@@ -84,7 +84,7 @@ function extractText(blocks: readonly ContentBlock[]): string {
 
 async function runSingleLlmTurn(
   llm: DshDependencies['llm'],
-  config: AdvisorEffectiveConfig,
+  config: DshSelection,
   messages: RequestMessage[],
   tools: ToolSchema[],
   lastInspection: boolean,
@@ -126,7 +126,7 @@ async function runSingleLlmTurn(
 
 export async function runDsh(
   deps: DshDependencies,
-  config: AdvisorEffectiveConfig,
+  config: DshSelection,
   brief: string,
   outerExec: ToolRunContext,
   signal: AbortSignal,

@@ -28,13 +28,13 @@ dsh plugin --profile web add @megapandas/dsh-advisor@latest
 | Codex | 安装官方 `codex`，用运行 DSH Web 的系统账号登录，通过 `codex login status` 检查。 |
 | Antigravity | 安装官方 `agy`，用运行 DSH Web 的系统账号登录，通过 `agy login --status` 检查。 |
 
-DSH Web 需要能从自己的 `PATH` 找到所选 CLI。每个 CLI 沿用自己的登录、配置和额度。初次使用建议将「模型 ID」留空，「思考强度」保留为「CLI 默认」。在输入框菜单中修改这两项后，点击「应用到当前会话」。
+DSH Web 需要能从自己的 `PATH` 找到所选 CLI。Codex 和 Antigravity 各自沿用自己的登录账号、额度、默认模型和思考强度。要调整模型或思考强度，请在 DSH 主机上配置对应的 CLI。
 
-输入 `/advisor status` 可以查看当前选择，这条命令只检查配置。要实际试用，请让主模型就某个具体文件咨询顾问。展开「顾问」条目可查看来源、问题、回答和耗时。如果 CLI 提示模型不支持指定的思考强度，可用 `/advisor effort default` 恢复默认强度。
+输入 `/advisor status` 可以查看当前选择，这条命令只检查配置。要实际试用，请让主模型就某个具体文件咨询顾问。展开「顾问」条目可查看来源、问题、回答和耗时。
 
 ## 会话命令
 
-输入框旁的顾问控件和下列命令只影响当前会话。各来源分别记住模型和思考强度，切换来源从下一次咨询生效。
+输入框旁的顾问控件和下列命令只影响当前会话。切换来源从下一次咨询生效，已选的 DSH 模型和思考强度会保留。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -42,11 +42,10 @@ DSH Web 需要能从自己的 `PATH` 找到所选 CLI。每个 CLI 沿用自己�
 | `/advisor on`、`/advisor off` | 启用或关闭顾问，保留当前选择 |
 | `/advisor dsh`、`/advisor codex`、`/advisor agy` | 切换来源并启用顾问。使用 DSH 时需选好模型 |
 | `/advisor <provider>/<model> [effort]` | 选择 DSH 模型并启用顾问。省略强度时，新模型支持原 DSH 强度就沿用该值 |
-| `/advisor codex <model> [effort]`、`/advisor agy <model> [effort]` | 选择 CLI 并启用顾问。模型填 `default` 使用默认模型，省略强度则使用 CLI 默认强度 |
-| `/advisor effort <level>`、`/advisor effort default` | 指定当前来源的思考强度，或恢复默认强度 |
+| `/advisor effort <level>`、`/advisor effort default` | 仅在选中 DSH 时可用，指定思考强度或恢复模型默认强度 |
 | `/advisor reset` | 清除当前会话的所有单独设置，恢复全局默认设置 |
 
-例如，`/advisor codex default high` 使用 Codex 默认模型并指定高思考强度。输入 `/advisor agy default` 切换到 Antigravity 的默认模型和强度，再输入 `/advisor codex` 即可回到之前的 Codex 设置。
+例如，输入 `/advisor codex` 使用 Codex，输入 `/advisor agy` 切换到 Antigravity，再输入 `/advisor dsh` 即可回到之前选好的 DSH 模型。
 
 ## 咨询流程
 
@@ -90,4 +89,4 @@ pnpm test
 dsh plugin --profile web add "$PWD"
 ```
 
-重启 DSH Web，按[安装与启用](#安装与启用)中的说明选择模型并检查状态。
+重启 DSH Web，按[安装与启用](#安装与启用)中的说明选择来源并检查状态。

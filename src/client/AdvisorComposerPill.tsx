@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AdvisorSourcePicker, SessionCliFields } from './AdvisorSourceFields.tsx'
+import { AdvisorSourcePicker } from './AdvisorSourceFields.tsx'
 import { AdvisorModelFields } from './AdvisorModelFields.tsx'
 import {
   formatAdvisorEffortCommand,
@@ -62,32 +62,33 @@ export function AdvisorComposerPill(props: AdvisorComposerPillProps) {
   )
   const ready = isAdvisorReady(effective)
   const { source } = effective
+  const dsh = source === 'dsh' ? effective : undefined
   const needsCatalog = source === 'dsh' && globalSnap.status === 'ready' && (open || ready)
   useEffect(() => needsCatalog ? props.watchCatalog() : undefined, [needsCatalog, props.watchCatalog])
 
   const selectedModelMeta: ModelCatalogModel | undefined = useMemo(() => {
-    if (!catalogSnap.catalog || !effective.provider || !effective.model) return undefined
+    if (!catalogSnap.catalog || !dsh?.provider || !dsh.model) return undefined
     return catalogSnap.catalog.groups
-      .find((g) => g.id === effective.provider)
-      ?.models.find((m) => m.id === effective.model)
-  }, [catalogSnap.catalog, effective.provider, effective.model])
+      .find((g) => g.id === dsh.provider)
+      ?.models.find((m) => m.id === dsh.model)
+  }, [catalogSnap.catalog, dsh])
 
   const activeMainModel = mainSelectionProj?.next ?? mainSelectionProj?.lastUsed ?? catalogSnap.catalog?.default ?? null
 
   const showSameModelWarning = useMemo(() => {
-    if (effective.source !== 'dsh' || !ready || activeMainModel === null) return false
-    if (effective.provider !== activeMainModel.provider || effective.model !== activeMainModel.model) {
+    if (!dsh || !ready || activeMainModel === null) return false
+    if (dsh.provider !== activeMainModel.provider || dsh.model !== activeMainModel.model) {
       return false
     }
     const efforts = selectedModelMeta?.reasoning?.efforts ?? []
     if (efforts.length === 0) return true
     const defaultEffort = selectedModelMeta?.reasoning?.defaultEffort
-    const advisorEffort = effective.reasoningEffort ?? defaultEffort
+    const advisorEffort = dsh.reasoningEffort ?? defaultEffort
     const mainEffort = activeMainModel.reasoningEffort ?? defaultEffort
     const advisorRank = advisorEffort ? efforts.findIndex((e) => e.id === advisorEffort) : -1
     const mainRank = mainEffort ? efforts.findIndex((e) => e.id === mainEffort) : -1
     return advisorRank <= mainRank
-  }, [ready, activeMainModel, effective.source, effective.provider, effective.model, effective.reasoningEffort, selectedModelMeta])
+  }, [ready, activeMainModel, dsh, selectedModelMeta])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -156,15 +157,14 @@ export function AdvisorComposerPill(props: AdvisorComposerPillProps) {
     }
   }
 
-  const modelName = selectedModelMeta?.name ?? effective.model
-  const effort = effective.reasoningEffort ?? ''
+  const effort = dsh?.reasoningEffort ?? ''
   const effortName = selectedModelMeta?.reasoning?.efforts.find(e => e.id === effort)?.name ?? effort
   const missing = source === 'dsh' && ready && catalogSnap.status === 'ready' && !selectedModelMeta
   const label = !effective.enabled ? t('pill.off')
     : source !== 'dsh' ? t(`source.${source}`)
       : !ready ? t('pill.choose')
-        : missing ? t('pill.missing') : modelName
-  const title = [t('popover.title'), label, ready && source !== 'dsh' && modelName, ready && effortName].filter(Boolean).join(' · ')
+        : missing ? t('pill.missing') : selectedModelMeta?.name ?? effective.model
+  const title = [t('popover.title'), label, ready && effortName].filter(Boolean).join(' · ')
 
   return (
     <>
@@ -196,17 +196,13 @@ export function AdvisorComposerPill(props: AdvisorComposerPillProps) {
           </label>
           <AdvisorSourcePicker t={t} source={source} disabled={busy}
             onChange={value => { void dispatchCommand(formatAdvisorSourceCommand(value)) }} />
-          {source === 'dsh' ? (
-            <AdvisorModelFields session t={t} catalog={catalogSnap} provider={effective.provider} model={effective.model}
+          {dsh && (
+            <AdvisorModelFields session t={t} catalog={catalogSnap} provider={dsh.provider} model={dsh.model}
               selected={selectedModelMeta} effort={effort} disabled={busy} refresh={props.refreshCatalog}
               onModel={(provider, model, nextEffort) => {
                 void dispatchCommand(formatAdvisorModelCommand(provider, model, nextEffort || 'default'))
               }}
               onEffort={value => { void dispatchCommand(formatAdvisorEffortCommand(value)) }} />
-          ) : (
-            <SessionCliFields key={JSON.stringify([props.sessionId, source, effective.model, effort])}
-              t={t} source={source} disabled={busy} profile={{ model: effective.model, reasoningEffort: effort }}
-              onChange={profile => { void dispatchCommand(formatAdvisorSourceCommand(source, profile)) }} />
           )}
           {!effective.enabled && <p className="dsh-advisor-hint">{t('popover.offHint')}</p>}
           {effective.enabled && !ready && <p className="dsh-advisor-warn">{t('model.required')}</p>}

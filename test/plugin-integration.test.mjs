@@ -208,9 +208,9 @@ async function advisorHost(t, defaults, llm) {
   const session = await createSession(ctx, 'consult', { cwd })
   const agent = { id: session.id, session, ctx }
   const signal = AbortSignal.timeout(5000)
-  const command = async input => {
+  const command = async (input, expectedKind = 'success') => {
     const { result } = await ctx.commands.execute(agent, '/advisor ' + input, [], signal)
-    assert.equal(result.kind, 'success', result.text)
+    assert.equal(result.kind, expectedKind, result.text)
     return result.text
   }
   let id = 0
@@ -228,8 +228,8 @@ test('all sources receive the same turn brief and expose only advice to the call
   const capture = `
     const fs = require('node:fs')
     const prompt = process.argv.includes('-p') ? process.argv.at(-1) : fs.readFileSync(0, 'utf8')
-    fs.writeFileSync('brief', prompt)
-    process.stdout.write('  Advice.\\n')
+    fs.writeFileSync('request', JSON.stringify({ prompt, args: process.argv.slice(2) }))
+    fs.writeSync(1, '  Advice.\\n')
   `
   await installCli(t, 'codex', capture)
   await installCli(t, 'agy', capture)
@@ -238,8 +238,10 @@ test('all sources receive the same turn brief and expose only advice to the call
     { type: 'finish', reason: { kind: 'stop' } },
   ])])
   const { command, consult, session, cwd, ctx, agent } = await advisorHost(t, {
-    enabled: true, provider: 'mock', model: 'strong',
+    enabled: true, provider: 'mock', model: 'strong', reasoningEffort: 'low',
+    // A host may still have model overrides saved by an earlier plugin build.
     codex: { model: 'alpha', reasoningEffort: 'high' },
+    agy: { model: 'beta', reasoningEffort: 'medium' },
   }, llm)
   session.append('turn/start', { turn: 1 })
   session.append('user/message', createUserMessage({
@@ -263,48 +265,53 @@ test('all sources receive the same turn brief and expose only advice to the call
     assert.equal(result.value, '  Advice.\n')
     assert.deepEqual(result.content, [{ type: 'text', text: result.value }])
     assert.equal(result.meta.source, source)
-    assert.equal(result.meta.model, source === 'codex' ? 'alpha' : '')
-    assert.equal(result.meta.reasoningEffort, source === 'codex' ? 'high' : undefined)
-    assert.equal(await fsp.readFile(path.join(cwd, 'brief'), 'utf8'), brief)
-    await fsp.unlink(path.join(cwd, 'brief'))
+    assert.equal(result.meta.model, undefined)
+    assert.equal(result.meta.reasoningEffort, undefined)
+    const request = JSON.parse(await fsp.readFile(path.join(cwd, 'request'), 'utf8'))
+    assert.equal(request.prompt, brief)
+    assert.doesNotMatch(request.args.join(' '), /--model|--effort|model_reasoning_effort|alpha|beta|strong/)
+    await fsp.unlink(path.join(cwd, 'request'))
   }
   assert.equal(llm.requests.length, 1)
   assert.deepEqual(ctx.sessionProjections.snapshot(session, ['dsh-advisor:progress']).values['dsh-advisor:progress'], {})
 })
 
-test('session switches preserve separate models, effort, toggle and reset to the CLI default', async t => {
-  const { command } = await advisorHost(t, { enabled: true, source: 'agy' }, createScriptedLlm([]))
+test('CLI sources inherit defaults and reject overrides without changing the DSH selection', async t => {
+  const llm = createScriptedLlm([], [{
+    id: 'mock', models: [{ id: 'strong', reasoning: { efforts: [{ id: 'high' }] } }],
+  }])
+  const { command } = await advisorHost(t, { enabled: true, source: 'agy' }, llm)
   assert.match(await command('status'), /agy · CLI default · global default/)
-  assert.match(await command('codex product high'), /codex · product \(high\)/)
-  assert.match(await command('agy preview low'), /agy · preview \(low\)/)
-  assert.match(await command('off'), /advisor off · agy · preview/)
-  assert.match(await command('on'), /advisor on · agy · preview/)
-  assert.match(await command('mock/strong'), /mock\/strong · session/)
-  assert.match(await command('codex'), /codex · product \(high\)/)
-  assert.match(await command('effort default'), /product · session/)
-  assert.match(await command('agy'), /agy · preview \(low\)/)
-  assert.match(await command('dsh'), /mock\/strong · session/)
+  assert.match(await command('mock/strong high'), /mock\/strong \(high\) · session/)
+  assert.match(await command('codex'), /codex · CLI default · session/)
+  assert.match(await command('effort default', 'error'), /Only DSH/)
+  assert.match(await command('agy preview low', 'error'), /Usage: \/advisor/)
+  assert.match(await command('status'), /codex · CLI default · session/)
+  assert.match(await command('agy'), /agy · CLI default · session/)
+  assert.match(await command('effort medium', 'error'), /Only DSH/)
+  assert.match(await command('off'), /advisor off · agy · CLI default/)
+  assert.match(await command('on'), /advisor on · agy · CLI default/)
+  assert.match(await command('dsh'), /mock\/strong \(high\) · session/)
+  assert.match(await command('effort default'), /mock\/strong · session/)
   assert.match(await command('reset'), /agy · CLI default · global default/)
 })
 
 test('failed CLI calls retain UI diagnostics without sharing the route or retrying through DSH', async t => {
   await installCli(t, 'agy', `
-    console.log("partial")
-    console.error("progress...")
-    console.error("error: --effort is not supported for the current model")
+    const fs = require('node:fs')
+    fs.writeSync(1, 'partial')
+    fs.writeSync(2, 'progress...\\nerror: login required\\n')
     process.exitCode = 7
   `)
   const llm = createScriptedLlm([])
-  const { consult } = await advisorHost(t, {
-    enabled: true, source: 'agy', agy: { model: '', reasoningEffort: 'medium' },
-  }, llm)
+  const { consult } = await advisorHost(t, { enabled: true, source: 'agy' }, llm)
   const result = await consult({ question: 'Analyze this.' })
   assert.equal(result.isError, true)
   assert.deepEqual(result.content, [{ type: 'text', text: 'Error: Advisor consultation failed' }])
   assert.equal(result.error.info.code, 'ADVISOR_FAILED')
   assert.equal(result.meta.source, 'agy')
   assert.match(result.meta.error, /agy exited with code 7/)
-  assert.match(result.meta.error, /--effort is not supported for the current model/)
+  assert.match(result.meta.error, /error: login required/)
   assert.doesNotMatch(result.meta.error, /partial|progress/)
   assert.equal(llm.requests.length, 0)
 })
@@ -416,7 +423,7 @@ test('built Web slots share a lazy catalog and coalesce reconnect and provider u
   )
 })
 
-test('CLI settings show the selected profile and hide DSH controls in both locales', async () => {
+test('CLI settings show inherited defaults and the shared timeout in both locales', async () => {
   const { registeredSlots, locales } = await webPlugin()
   const { component, spec } = registeredSlots[0]
   const { hooks, ...injected } = spec.inject()
@@ -432,16 +439,16 @@ test('CLI settings show the selected profile and hide DSH controls in both local
     }))
     assert.ok(html.includes(locales[lang]['source.label']))
     assert.match(html, /aria-pressed="true">Antigravity/)
-    assert.match(html, /value="preview"/)
-    assert.match(html, /value="high" selected/)
-    assert.doesNotMatch(html, /other|Max check rounds|最多查证轮数|Refresh models|刷新模型列表/)
+    assert.ok(html.includes(locales[lang]['cli.hint']))
+    assert.match(html, /type="number" min="5" max="1800"[^>]*value="600"/)
+    assert.doesNotMatch(html, /preview|high|other|<select|Model ID|模型 ID|Max check rounds|最多查证轮数|Refresh models|刷新模型列表/)
   }
 })
 
 test('the Web tool view shows source, duration and CLI diagnostics without inventing check rounds', async () => {
   const { registeredSlots, locales } = await webPlugin()
   const { component } = registeredSlots[2]
-  const route = { source: 'agy', model: '', reasoningEffort: 'high' }
+  const route = { source: 'agy' }
   const props = {
     t: key => locales.en[key], callId: 'call',
     useDisclosure: () => ({ expanded: true }),
@@ -449,14 +456,14 @@ test('the Web tool view shows source, duration and CLI diagnostics without inven
   }
   const args = { text: () => 'Can this race?' }
   const running = renderToStaticMarkup(createElement(component, { ...props, phase: 'start', block: { args } }))
-  assert.match(running, /Antigravity · high · Consulting…/)
+  assert.match(running, /Antigravity · Consulting…/)
   assert.doesNotMatch(running, /undefined|Checks/)
   const block = {
     args, isError: true, content: [{ type: 'text', text: 'Error: Advisor consultation failed' }],
     meta: { ...route, durationMs: 1220, error: 'agy exited with code 7' },
   }
   const failed = renderToStaticMarkup(createElement(component, { ...props, phase: 'result', block }))
-  assert.match(failed, /Antigravity · high · Consultation failed · 1.2s/)
+  assert.match(failed, /Antigravity · Consultation failed · 1.2s/)
   assert.match(failed, /Can this race\?/)
   assert.match(failed, /agy exited with code 7/)
 })

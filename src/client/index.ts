@@ -56,8 +56,6 @@ export function apply(ctx: ClientContext): void {
       saveSettings: async (next: AdvisorGlobalDefaults, expectedRevision: number | undefined) => {
         const ops: SettingsPathOpView[] = [
           { op: 'set', path: ['source'], value: next.source },
-          { op: 'set', path: ['codex'], value: next.codex },
-          { op: 'set', path: ['agy'], value: next.agy },
           { op: 'set', path: ['enabled'], value: next.enabled },
           { op: 'set', path: ['provider'], value: next.provider },
           { op: 'set', path: ['model'], value: next.model },

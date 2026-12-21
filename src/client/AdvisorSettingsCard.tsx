@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { AdvisorSourcePicker, CliModelFields, validCliModel } from './AdvisorSourceFields.tsx'
+import { AdvisorSourcePicker } from './AdvisorSourceFields.tsx'
 import { AdvisorModelFields } from './AdvisorModelFields.tsx'
 import {
   DEFAULT_MAX_STEPS,
@@ -43,8 +43,6 @@ function toDraft({ value: val, revision }: ConfigFormSnapshot<AdvisorGlobalDefau
   return {
     revision,
     source: val?.source ?? 'dsh',
-    codex: val?.codex ?? { model: '', reasoningEffort: '' },
-    agy: val?.agy ?? { model: '', reasoningEffort: '' },
     enabled: val?.enabled === true,
     provider: (val?.provider ?? '').trim(),
     model: (val?.model ?? '').trim(),
@@ -88,9 +86,7 @@ export function AdvisorSettingsCard(props: AdvisorSettingsCardProps) {
     && parsedTimeoutSec * 1000 >= MIN_TIMEOUT_MS
     && parsedTimeoutSec * 1000 <= MAX_TIMEOUT_MS
 
-  const invalidSource = !stepsValid ? 'dsh'
-    : !validCliModel(draft.codex.model) ? 'codex' : !validCliModel(draft.agy.model) ? 'agy' : null
-  const canSave = !disabled && changes && !invalidSource && timeoutValid
+  const canSave = !disabled && changes && stepsValid && timeoutValid
 
   const handleSave = async (): Promise<void> => {
     if (!canSave) return
@@ -101,8 +97,6 @@ export function AdvisorSettingsCard(props: AdvisorSettingsCardProps) {
         {
           enabled: draft.enabled,
           source,
-          codex: { ...draft.codex, model: draft.codex.model.trim() },
-          agy: { ...draft.agy, model: draft.agy.model.trim() },
           provider: draft.provider,
           model: draft.model,
           reasoningEffort: draft.reasoningEffort,
@@ -144,20 +138,16 @@ export function AdvisorSettingsCard(props: AdvisorSettingsCardProps) {
       )}
 
       <AdvisorSourcePicker t={t} source={source} disabled={disabled} onChange={source => updateDraft({ source })} />
-      {source === 'dsh' ? (
+      {source === 'dsh' && (
         <AdvisorModelFields t={t} catalog={catalogSnap} provider={draft.provider} model={draft.model}
           selected={selected} effort={draft.reasoningEffort} disabled={disabled} refresh={props.refreshCatalog}
           onModel={(provider, model, reasoningEffort) => updateDraft({ provider, model, reasoningEffort })}
           onEffort={reasoningEffort => updateDraft({ reasoningEffort })} />
-      ) : (
-        <CliModelFields t={t} source={source} profile={draft[source]} disabled={disabled}
-          onChange={profile => updateDraft({ [source]: profile })} />
       )}
       {source === 'dsh' && draft.enabled && !draft.model && <p className="dsh-advisor-warn">{t('model.required')}</p>}
-      {invalidSource && invalidSource !== source && (
+      {!stepsValid && source !== 'dsh' && (
         <p className="dsh-advisor-error" role="alert">
-          {t(`source.${invalidSource}`)} · {invalidSource === 'dsh'
-            ? t('settings.range', { min: MIN_MAX_STEPS, max: MAX_MAX_STEPS }) : t('cli.invalid')}
+          {t('source.dsh')} · {t('settings.maxSteps')} · {t('settings.range', { min: MIN_MAX_STEPS, max: MAX_MAX_STEPS })}
         </p>
       )}
 

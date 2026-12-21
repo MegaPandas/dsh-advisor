@@ -28,13 +28,13 @@ The advisor is off by default. Open **Advisor** next to the chat input and choos
 | Codex | Install the official `codex` CLI and sign in as the user running DSH Web. Check with `codex login status`. |
 | Antigravity | Install the official `agy` CLI and sign in as the user running DSH Web. Check with `agy login --status`. |
 
-DSH Web must be able to start the selected CLI from its `PATH`. The CLI uses its own account, configuration and quota. Leave **Model ID** blank and **Reasoning effort** at **CLI default** to use its defaults. To change either value in the chat input menu, click **Apply to session**.
+DSH Web must be able to start the selected CLI from its `PATH`. Codex and Antigravity use their own accounts, quotas, default models and reasoning settings. To change the model or reasoning effort, configure it in the CLI on the DSH host.
 
-Run `/advisor status` to see the active selection. This checks settings only. To try a consultation, ask the primary model to consult the advisor about a specific file. Expand **Advisor** to see the source, question, answer and elapsed time. If a CLI rejects a reasoning level, try `/advisor effort default`.
+Run `/advisor status` to see the active selection. This checks settings only. To try a consultation, ask the primary model to consult the advisor about a specific file. Expand **Advisor** to see the source, question, answer and elapsed time.
 
 ## Session commands
 
-The chat input control and these commands save overrides in the current session. Each source remembers its own model and reasoning effort. Switching sources affects subsequent calls.
+The chat input control and these commands affect only the current session. Switching sources takes effect on the next consultation and preserves the DSH model and reasoning effort.
 
 | Command | Effect |
 | --- | --- |
@@ -42,11 +42,10 @@ The chat input control and these commands save overrides in the current session.
 | `/advisor on`, `/advisor off` | Toggle the advisor and keep the selection. |
 | `/advisor dsh`, `/advisor codex`, `/advisor agy` | Switch to a source and enable it. DSH needs a selected model. |
 | `/advisor <provider>/<model> [effort]` | Select a DSH model and enable it. Omit effort to keep the DSH level if supported. |
-| `/advisor codex <model> [effort]`, `/advisor agy <model> [effort]` | Select and enable a CLI. Use `default` for its default model. Omitting effort uses the CLI default. |
-| `/advisor effort <level>`, `/advisor effort default` | Set or clear the active source’s reasoning effort. |
+| `/advisor effort <level>`, `/advisor effort default` | While DSH is selected, set its reasoning effort or restore the model default. |
 | `/advisor reset` | Clear all session overrides and restore global defaults. |
 
-For example, `/advisor codex default high` requests high effort with the default Codex model. Use `/advisor agy default` for Antigravity’s defaults, then `/advisor codex` to return to the previous Codex selection.
+For example, use `/advisor codex` for Codex, `/advisor agy` for Antigravity, then `/advisor dsh` to return to your selected DSH model.
 
 ## How a consultation works
 
@@ -90,4 +89,4 @@ To try the local build, run this command from the repository root.
 dsh plugin --profile web add "$PWD"
 ```
 
-Restart DSH Web, then follow [Getting started](#getting-started) to select a model and check its status.
+Restart DSH Web, then follow [Getting started](#getting-started) to select a source and check its status.

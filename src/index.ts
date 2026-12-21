@@ -29,7 +29,6 @@ import {
   TOOL_NAME,
   advisorProgressMapSchema,
   advisorSources,
-  applyAdvisorCommand,
   advisorProgressRecordSchema,
   advisorSessionOverrideSchema,
   advisorTurnPromptStateSchema,
@@ -41,7 +40,6 @@ import {
   type AdvisorProgressMap,
   type AdvisorPresentationMeta,
   type AdvisorSource,
-  type CliProfile,
   type AdvisorProgressRecord,
   type AdvisorSessionOverrideState,
 } from './shared.ts'
@@ -71,8 +69,6 @@ export const inject = [
 
 export interface Config {
   source: Volatile<AdvisorSource>
-  codex: Volatile<CliProfile>
-  agy: Volatile<CliProfile>
   enabled: Volatile<boolean>
   provider: Volatile<string>
   model: Volatile<string>
@@ -81,21 +77,14 @@ export interface Config {
   timeoutMs: Volatile<number>
 }
 
-const cliProfile = () => z.object({
-  model: z.string().default(''),
-  reasoningEffort: z.string().default(''),
-}).default({ model: '', reasoningEffort: '' }).volatile()
-
 export const Config = z.object({
   source: z.union([...advisorSources]).default('dsh').volatile(),
-  codex: cliProfile(),
-  agy: cliProfile(),
   enabled: z.boolean().default(false).volatile().description('Enable advisor by default for new sessions'),
-  provider: z.string().default('').volatile().description('Default advisor provider id'),
-  model: z.string().default('').volatile().description('Default advisor model id'),
-  reasoningEffort: z.string().default('').volatile().description('Default advisor reasoning effort (empty uses model default)'),
+  provider: z.string().default('').volatile().description('DSH advisor provider id'),
+  model: z.string().default('').volatile().description('DSH advisor model id'),
+  reasoningEffort: z.string().default('').volatile().description('DSH advisor reasoning effort (empty uses model default)'),
   maxSteps: z.number().step(1).min(MIN_MAX_STEPS).max(MAX_MAX_STEPS).default(DEFAULT_MAX_STEPS).volatile()
-    .description('Maximum read-only inspection steps per advisor consultation'),
+    .description('Maximum read-only inspection steps per DSH advisor consultation'),
   timeoutMs: z.number().step(1000).min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS).default(DEFAULT_TIMEOUT_MS).volatile()
     .description('Timeout budget in milliseconds for one advisor consultation'),
 })
@@ -130,8 +119,6 @@ function extractHumanMessageText(content: readonly { type: string; text?: string
 function readGlobalDefaults(config: Config): AdvisorGlobalDefaults {
   return {
     source: config.source.get(),
-    codex: config.codex.get(),
-    agy: config.agy.get(),
     enabled: config.enabled.get(),
     provider: config.provider.get(),
     model: config.model.get(),
@@ -144,9 +131,10 @@ function readGlobalDefaults(config: Config): AdvisorGlobalDefaults {
 function formatEffectiveStatus(effective: AdvisorEffectiveConfig): string {
   const scopeLabel = effective.overridden ? 'session override' : 'global default'
   const statusLabel = effective.enabled ? 'on' : 'off'
-  const model = effective.source === 'dsh'
-    ? effective.provider && effective.model ? `${effective.provider}/${effective.model}` : '(no model selected)'
-    : `${effective.source} · ${effective.model || 'CLI default'}`
+  if (effective.source !== 'dsh') {
+    return `advisor ${statusLabel} · ${effective.source} · CLI default · ${scopeLabel}`
+  }
+  const model = effective.provider && effective.model ? `${effective.provider}/${effective.model}` : '(no model selected)'
   const effort = effective.reasoningEffort ? ` (${effective.reasoningEffort})` : ''
   return `advisor ${statusLabel} · ${model}${effort} · ${scopeLabel}`
 }
@@ -275,10 +263,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const currentTurnPrompt = turnPromptHandle.stateOf(session).prompt
       const callId = String(exec.callId)
       const startedAt = Date.now()
-      const route = {
+      const route = effective.source === 'dsh' ? {
         source: effective.source, provider: effective.provider, model: effective.model,
         ...(effective.reasoningEffort ? { reasoningEffort: effective.reasoningEffort } : {}),
-      }
+      } : { source: effective.source }
       const report = (record: AdvisorProgressRecord) => {
         try {
           appendPluginRecord(session, RECORD_PROGRESS, record)
@@ -358,11 +346,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
 
         const current = stateHandle.stateOf(agent.session)
-        const defaults = readGlobalDefaults(config)
-        const active = current.source ?? defaults.source ?? 'dsh'
-        const next = applyAdvisorCommand(current, active, parsed)
-        const target = mergeAdvisorConfig(defaults, next)
-        if (target.source === 'dsh' && parsed.kind === 'set' && (parsed.patch.model || parsed.patch.reasoningEffort)
+        const next = { ...current, ...parsed.patch, hasOverride: true }
+        const target = mergeAdvisorConfig(readGlobalDefaults(config), next)
+        if (target.source !== 'dsh' && parsed.patch.reasoningEffort !== undefined) {
+          return { kind: 'error', text: 'Only DSH supports /advisor effort. Configure reasoning effort in the CLI.' }
+        }
+        if (target.source === 'dsh' && (parsed.patch.model || parsed.patch.reasoningEffort)
           && target.provider && target.model) {
           try {
             const info = await ctx.llm.resolveModelInfo(target.provider, target.model, signal)

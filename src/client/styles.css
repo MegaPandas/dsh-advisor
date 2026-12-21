@@ -236,13 +236,13 @@
   background: var(--advisor-hover);
 }
 
-:is(.dsh-advisor-popover, .dsh-advisor-actions) .dsh-advisor-btn-primary {
+.dsh-advisor-actions .dsh-advisor-btn-primary {
   background: var(--dsw-alias-button-primary-fill, #111);
   color: var(--dsw-alias-label-primary-inverted, white);
   border-color: transparent;
 }
 
-:is(.dsh-advisor-popover, .dsh-advisor-actions) .dsh-advisor-btn-primary:hover:enabled {
+.dsh-advisor-actions .dsh-advisor-btn-primary:hover:enabled {
   background: var(--dsw-alias-button-primary-hover, #333);
 }
 

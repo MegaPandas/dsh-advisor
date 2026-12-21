@@ -1,21 +1,13 @@
 import { spawn } from 'node:child_process'
+import type { CliSource } from './shared.ts'
 
 const MAX_DIAGNOSTIC_CHARS = 1024
 
-export interface CliSelection {
-  source: 'codex' | 'agy'
-  model: string
-  reasoningEffort?: string
-}
-
-function commandArgs({ source, model, reasoningEffort }: CliSelection, prompt: string): string[] {
-  const selection = model ? ['--model', model] : []
+function commandArgs(source: CliSource, prompt: string): string[] {
   if (source === 'codex') {
     return [
       'exec', '--sandbox', 'read-only', '-c', 'approval_policy="never"',
-      '--ephemeral', '--skip-git-repo-check', ...selection,
-      ...(reasoningEffort ? ['-c', `model_reasoning_effort=${JSON.stringify(reasoningEffort)}`] : []),
-      '-',
+      '--ephemeral', '--skip-git-repo-check', '-',
     ]
   }
 
@@ -24,23 +16,21 @@ function commandArgs({ source, model, reasoningEffort }: CliSelection, prompt: s
     '--mode', 'plan', '--settings', JSON.stringify({
       permissions: { deny: ['write_file(*)', 'command(*)', 'mcp(*)'] },
     }),
-    ...selection, ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
     '-p', prompt,
   ]
 }
 
 export async function runCli(
-  selection: CliSelection,
+  source: CliSource,
   prompt: string,
   cwd: string | undefined,
   signal: AbortSignal,
 ): Promise<string> {
   signal.throwIfAborted()
-  const { source } = selection
   return new Promise((resolve, reject) => {
     // The npm Codex launcher can start a separate binary. Cancel the group on POSIX.
     const group = process.platform !== 'win32'
-    const child = spawn(source, commandArgs(selection, prompt), {
+    const child = spawn(source, commandArgs(source, prompt), {
       cwd, detached: group, windowsHide: true, stdio: 'pipe',
     })
     let failure: Error | undefined

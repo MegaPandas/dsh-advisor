@@ -78,8 +78,7 @@ export async function runAdvisorConsultation(
       result = await runDsh(deps, config, brief, outerExec, combinedSignal, onProgress)
     } else {
       onProgress?.({ currentAction: 'consulting', steps: [] })
-      const selection = { source: config.source, model: config.model, reasoningEffort: config.reasoningEffort }
-      result = { advice: await runCli(selection, brief, outerExec.agent?.session.header.cwd, combinedSignal) }
+      result = { advice: await runCli(config.source, brief, outerExec.agent?.session.header.cwd, combinedSignal) }
     }
     combinedSignal.throwIfAborted()
     if (!result.advice.trim()) {

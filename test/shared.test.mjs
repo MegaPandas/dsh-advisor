@@ -74,15 +74,15 @@ test('parseAdvisorCommand handles all valid and invalid forms', () => {
 
   assert.deepEqual(parseAdvisorCommand('openai/o3'), {
     kind: 'set',
-    patch: { enabled: true, provider: 'openai', model: 'o3' },
+    patch: { enabled: true, source: 'dsh', provider: 'openai', model: 'o3' },
   })
   assert.deepEqual(parseAdvisorCommand('openrouter/anthropic/claude-opus-4 high'), {
     kind: 'set',
-    patch: { enabled: true, provider: 'openrouter', model: 'anthropic/claude-opus-4', reasoningEffort: 'high' },
+    patch: { enabled: true, source: 'dsh', provider: 'openrouter', model: 'anthropic/claude-opus-4', reasoningEffort: 'high' },
   })
   assert.deepEqual(parseAdvisorCommand('custom:relay/deepseek-r1 default'), {
     kind: 'set',
-    patch: { enabled: true, provider: 'custom:relay', model: 'deepseek-r1', reasoningEffort: '' },
+    patch: { enabled: true, source: 'dsh', provider: 'custom:relay', model: 'deepseek-r1', reasoningEffort: '' },
   })
 
   for (const bad of ['foo', 'on extra', 'effort', 'effort a b', '/model', 'provider/', 'a/b c d']) {
@@ -101,7 +101,7 @@ test('formatAdvisor*Command round-trips through parseAdvisorCommand', () => {
   )
   assert.deepEqual(
     parseAdvisorCommand(formatAdvisorModelCommand('openrouter', 'anthropic/claude-opus-4', 'high').replace('/advisor ', '')),
-    { kind: 'set', patch: { enabled: true, provider: 'openrouter', model: 'anthropic/claude-opus-4', reasoningEffort: 'high' } },
+    { kind: 'set', patch: { enabled: true, source: 'dsh', provider: 'openrouter', model: 'anthropic/claude-opus-4', reasoningEffort: 'high' } },
   )
   assert.deepEqual(
     parseAdvisorCommand(formatAdvisorEffortCommand('').replace('/advisor ', '')),
@@ -113,8 +113,12 @@ test('formatAdvisor*Command round-trips through parseAdvisorCommand', () => {
   )
 })
 
-test('CLI session commands distinguish reselecting a profile from clearing the model and effort', () => {
-  assert.equal(formatAdvisorSourceCommand('codex'), '/advisor codex')
-  assert.equal(formatAdvisorSourceCommand('codex', { model: '', reasoningEffort: '' }), '/advisor codex default default')
-  assert.equal(formatAdvisorSourceCommand('agy', { model: ' preview ', reasoningEffort: 'high' }), '/advisor agy preview high')
+test('source commands enable the selected advisor without model or effort arguments', () => {
+  for (const source of ['dsh', 'codex', 'agy']) {
+    assert.equal(formatAdvisorSourceCommand(source), '/advisor ' + source)
+    assert.deepEqual(parseAdvisorCommand(source), { kind: 'set', patch: { enabled: true, source } })
+  }
+  for (const command of ['codex product', 'agy default medium']) {
+    assert.deepEqual(parseAdvisorCommand(command), { kind: 'invalid', usage: ADVISOR_COMMAND_USAGE })
+  }
 })
