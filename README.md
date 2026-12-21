@@ -20,62 +20,58 @@ dsh plugin --profile web add @megapandas/dsh-advisor@latest
 
 If `@latest` targets a newer DSH version, replace it in the command above with an exact version from the [npm version list](https://www.npmjs.com/package/@megapandas/dsh-advisor?activeTab=versions).
 
-The advisor is off by default. Before enabling it, make sure you can share [the current request and check results](#data-and-permissions) with the selected model.
+The advisor is off by default. Open **Advisor** next to the chat input and choose a source for this session. To set a default for all sessions, choose the source in the plugin settings, turn on **Enable advisor by default** and click **Save changes**.
 
-- **For this session only**, select a model using the advisor control next to the chat input.
-- **To enable it by default**, open the plugin settings, select an advisor model, turn on **Enable advisor by default**, and click **Save changes**.
+| Source | What to set up on the DSH host |
+| --- | --- |
+| DSH | Select a provider and model from the DSH catalog. |
+| Codex | Install the official `codex` CLI and sign in as the user running DSH Web. Check with `codex login status`. |
+| Antigravity | Install the official `agy` CLI and sign in as the user running DSH Web. Check with `agy login --status`. |
 
-Run `/advisor status` to check your setup. When you see `advisor on` followed by the provider and model, the primary model can consult the advisor as needed. If you see `(no model selected)`, select a model first.
+DSH Web must be able to start the selected CLI from its `PATH`. The CLI uses its own account, configuration and quota. Leave **Model ID** blank and **Reasoning effort** at **CLI default** to use its defaults. To change either value in the chat input menu, click **Apply to session**.
 
-Expand the **Advisor** entry to see the question, check progress, and advice. Click the path of a file the advisor successfully read to open it at the relevant location.
+Run `/advisor status` to see the active selection. This checks settings only. To try a consultation, ask the primary model to consult the advisor about a specific file. Expand **Advisor** to see the source, question, answer and elapsed time. If a CLI rejects a reasoning level, try `/advisor effort default`.
 
 ## Session commands
 
-The advisor control and these commands affect only the current session. The session saves your overrides. Other settings continue to use the global defaults.
+The chat input control and these commands save overrides in the current session. Each source remembers its own model and reasoning effort. Switching sources affects subsequent calls.
 
 | Command | Effect |
 | --- | --- |
-| `/advisor` or `/advisor status` | Show whether the advisor is on, the selected model, any explicit reasoning effort, and whether the session has overrides. |
-| `/advisor on`, `/advisor off` | Enable or disable the advisor without changing the selected model. |
-| `/advisor <provider>/<model> [effort]` | Select a model and enable the advisor. If you omit the effort, the new model keeps the current level if supported. Otherwise it uses its default. |
-| `/advisor effort <level>` | Set a reasoning effort level supported by the current model. |
-| `/advisor effort default` | Use the model’s default reasoning effort. |
+| `/advisor` or `/advisor status` | Show the selection and whether the session has overrides. |
+| `/advisor on`, `/advisor off` | Toggle the advisor and keep the selection. |
+| `/advisor dsh`, `/advisor codex`, `/advisor agy` | Switch to a source and enable it. DSH needs a selected model. |
+| `/advisor <provider>/<model> [effort]` | Select a DSH model and enable it. Omit effort to keep the DSH level if supported. |
+| `/advisor codex <model> [effort]`, `/advisor agy <model> [effort]` | Select and enable a CLI. Use `default` for its default model. Omitting effort uses the CLI default. |
+| `/advisor effort <level>`, `/advisor effort default` | Set or clear the active source’s reasoning effort. |
 | `/advisor reset` | Clear all session overrides and restore global defaults. |
+
+For example, `/advisor codex default high` requests high effort with the default Codex model. Use `/advisor agy default` for Antigravity’s defaults, then `/advisor codex` to return to the previous Codex selection.
 
 ## How a consultation works
 
-Enabling the advisor and selecting a model makes the tool available. The primary model decides when to call it. The advisor can answer from the brief alone.
+The primary model calls `advisor({ question, context?, files? })`. The plugin sends one brief to the source you selected. On success the primary model receives only the advice text. A failed call returns a tool error without retrying through another source.
 
-![The advisor can answer directly or run read-only checks before returning advice to the primary model.](./docs/images/consultation.svg)
-
-For example, if the advisor requests one search and two file reads in a single response, all three checks count as one round.
+![One brief goes to the selected DSH model, Codex or Antigravity. Only the answer returns to the primary model.](./docs/images/consultation.svg)
 
 ## Data and permissions
 
-For each consultation, the selected advisor model receives a brief and the results of any checks.
+The brief includes the first nonempty user text message of the current turn, the question, optional context and suggested file paths. File paths are hints. The plugin does not attach the files. The selected advisor may read workspace data during its investigation.
 
-- The brief includes the text of the first user message in the current turn that contains nonempty text.
-- The primary model supplies a question (`question`) and can include background information (`context`) and suggested files (`files`).
-- Check results can include file contents. The plugin sends up to the first 16,000 characters of text per tool call and marks truncated results.
+- **DSH** uses the existing advisor system prompt and whichever of `read`, `grep` and `glob` DSH offers in the current step. Checks requiring interactive approval are denied. Each result includes up to 16,000 characters of text with a truncation notice if needed. The check history links to successfully read files. Include relevant Git diffs or logs in the context for reviews.
+- **Codex** runs [`codex exec`](https://developers.openai.com/codex/noninteractive/) with `--sandbox read-only`, `approval_policy="never"` and `--ephemeral`. It reads the brief from standard input.
+- **Antigravity** runs [`agy -p`](https://antigravity.google/docs/cli/headless/) in [plan mode](https://antigravity.google/docs/cli/modes/). The plugin sets [per-session permissions](https://antigravity.google/docs/permissions/?tab=cli) to deny `write_file(*)`, `command(*)` and `mcp(*)`. The brief is a command-line argument, subject to OS length limits and visible to users who can inspect process arguments.
 
-The advisor can use only `read`, `grep`, and `glob`, and only when DSH makes them available to the current agent in the current step. DSH controls file access and restrictions on sensitive content. The plugin rejects checks that require interactive approval. If no tools are available, the advisor answers from the brief.
-
-The advisor cannot write files, run shell or Git commands, or call other advisors. For reviews of uncommitted changes or commit history, the primary model should include relevant excerpts from Git diffs, status, or logs in `context`.
-
-On success, the plugin returns only the advice text to the primary model. The check history in the UI shows the tool name, file path or search summary, and outcome.
+CLI calls start in the session’s working directory, or the DSH process directory if none is set. The official client handles access and investigation. DSH check policies and traces apply only to DSH models. On a nonzero exit the Web entry shows the exit status and, when available, the last diagnostic line from stderr (up to 1,024 characters).
 
 ## Consultation limits
 
-These plugin settings apply to all sessions.
-
-| Setting | Default | Range |
+| Plugin setting | Default | Range |
 | --- | --- | --- |
-| Max check rounds (`maxSteps`) | 5 rounds | 1–12 rounds |
-| Timeout (`timeoutMs`) | 120 seconds | 5–600 seconds in the UI, stored in milliseconds |
+| Timeout (`timeoutMs`), all sources | 120 seconds | 5–600 seconds in the UI, stored in milliseconds |
+| Max check rounds (`maxSteps`), DSH only | 5 rounds | 1–12 rounds |
 
-A round can include multiple checks. Once the advisor reaches the round limit, it makes one final attempt to answer from the evidence it has gathered, with tools disabled.
-
-A timeout or cancellation sends an abort signal to the model request and any check in progress. The primary model receives a tool error if the model request fails, the output limit cuts the answer short, or the answer is empty.
+A DSH round can include multiple checks. At the limit the model gets one final chance to answer with tools disabled. A timeout or cancellation aborts the DSH request and pending check or stops the CLI process. An empty answer or a DSH answer cut short by the output limit fails the consultation.
 
 ## Local development
 
