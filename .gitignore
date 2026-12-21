@@ -5,6 +5,7 @@ coverage/
 *.tsbuildinfo
 *.tgz
 /.codegraph/
+GOAL.md
 
 # Local environment and credentials
 .env
