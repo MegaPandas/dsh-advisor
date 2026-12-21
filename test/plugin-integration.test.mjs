@@ -288,15 +288,24 @@ test('session switches preserve separate models, effort, toggle and reset to the
 })
 
 test('failed CLI calls retain UI diagnostics without sharing the route or retrying through DSH', async t => {
-  await installCli(t, 'agy', 'console.log("partial"); process.exitCode = 7')
+  await installCli(t, 'agy', `
+    console.log("partial")
+    console.error("progress...")
+    console.error("error: --effort is not supported for the current model")
+    process.exitCode = 7
+  `)
   const llm = createScriptedLlm([])
-  const { consult } = await advisorHost(t, { enabled: true, source: 'agy' }, llm)
+  const { consult } = await advisorHost(t, {
+    enabled: true, source: 'agy', agy: { model: '', reasoningEffort: 'medium' },
+  }, llm)
   const result = await consult({ question: 'Analyze this.' })
   assert.equal(result.isError, true)
   assert.deepEqual(result.content, [{ type: 'text', text: 'Error: Advisor consultation failed' }])
   assert.equal(result.error.info.code, 'ADVISOR_FAILED')
   assert.equal(result.meta.source, 'agy')
   assert.match(result.meta.error, /agy exited with code 7/)
+  assert.match(result.meta.error, /--effort is not supported for the current model/)
+  assert.doesNotMatch(result.meta.error, /partial|progress/)
   assert.equal(llm.requests.length, 0)
 })
 
