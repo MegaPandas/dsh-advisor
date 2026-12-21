@@ -52,7 +52,7 @@ test('advisor keeps model replay private and returns only final advice with chec
     const result = await runAdvisorConsultation(
       { llm, pipeline },
       {
-        enabled: true,
+        enabled: true, source: 'dsh',
         provider: 'mock',
         model: 'strong',
         reasoningEffort: 'high',
@@ -109,7 +109,7 @@ test('runAdvisorConsultation switches to tool-free synthesis at maxSteps', async
     const result = await runAdvisorConsultation(
       { llm, pipeline },
       {
-        enabled: true,
+        enabled: true, source: 'dsh',
         provider: 'mock',
         model: 'strong',
         maxSteps: 1,
@@ -149,7 +149,7 @@ test('consultation timeout reaches DSH policy while a check is pending', { timeo
   await assert.rejects(
     () => runAdvisorConsultation(
       { llm, pipeline },
-      { enabled: true, provider: 'mock', model: 'strong', maxSteps: 1, timeoutMs: 50 },
+      { enabled: true, source: 'dsh', provider: 'mock', model: 'strong', maxSteps: 1, timeoutMs: 50 },
       { question: 'Review the project' },
       exec,
     ),
@@ -161,7 +161,7 @@ test('consultation timeout reaches DSH policy while a check is pending', { timeo
 
 test('runAdvisorConsultation distinguishes timeout, caller abort, LLM errors, and empty response', async () => {
   const baseCfg = {
-    enabled: true,
+    enabled: true, source: 'dsh',
     provider: 'mock',
     model: 'strong',
     maxSteps: 3,

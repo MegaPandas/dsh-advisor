@@ -11,8 +11,9 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { installCli } from './cli-fixture.mjs'
 import * as advisorPlugin from '../lib/index.js'
-import { createSession, createScriptedLlm, installServices, makeSyntheticExec, registerRead } from './helpers.mjs'
+import { createSession, createScriptedLlm, installServices, registerRead } from './helpers.mjs'
 
 async function* chunksOf(chunks) {
   for (const c of chunks) {
@@ -141,24 +142,23 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
       source: { kind: 'user' },
     }), { surfaceOp: 'append' })
 
-    const advisorDef = toolsOnA.declarations.find(tool => tool.name === 'advisor')
-    const execCtx = {
-      ...makeSyntheticExec(ac.signal),
-      agent: agentA,
-      toolStep: toolsOnA,
-    }
-    const toolResult = await advisorDef.execute({
+    const args = {
       question: 'Could this migration lock writes?',
       context: 'Zero-downtime deployment required',
       files: ['migration.sql'],
-    }, execCtx)
-
-    assert.equal(toolResult.advice, 'Backfill role or allow NULL first; verify lock timeout.')
-    assert.equal(toolResult.model, 'strong')
-    assert.equal(toolResult.reasoningEffort, 'high')
-    assert.deepEqual(toolResult.trace, [{ tool: 'read', summary: 'migration.sql', ok: true }])
+    }
+    const batch = await ctx.tools.execute({
+      agent: agentA, toolStep: toolsOnA, signal: ac.signal,
+      calls: [{ type: 'tool-call', id: 'consult', name: 'advisor', arguments: JSON.stringify(args) }],
+    })
+    const toolResult = batch.results[0].result
+    assert.equal(toolResult.value, 'Backfill role or allow NULL first; verify lock timeout.')
+    assert.equal(toolResult.meta.source, 'dsh')
+    assert.equal(toolResult.meta.model, 'strong')
+    assert.equal(toolResult.meta.reasoningEffort, 'high')
+    assert.deepEqual(toolResult.meta.trace, [{ tool: 'read', summary: 'migration.sql', ok: true }])
     assert.match(llm.requests[1].messages.at(-1).content[0].text, /ALTER TABLE/)
-    assert.deepEqual(advisorDef.output.render({}, toolResult), [{ type: 'text', text: toolResult.advice }])
+    assert.deepEqual(toolResult.content, [{ type: 'text', text: toolResult.value }])
 
     // Verify Turn 2 prompt (not Turn 1) was injected into advisor LLM request
     const sentPrompt = llm.requests[0].messages[0].content[0].text
@@ -170,7 +170,7 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
       ctx.sessionProjections.snapshot(sessionA, ['dsh-advisor:progress']).values['dsh-advisor:progress'],
       {},
     )
-    const meta = advisorDef.output.presentationMeta({}, toolResult)
+    const meta = toolResult.meta
     assert.equal(meta.model, 'strong')
     assert.equal(meta.stepsUsed, 1)
 
@@ -192,6 +192,110 @@ test('built lib/index.js integrates with DSH Cordis services, per-session overri
     await ctx.fiber.dispose()
     await fsp.rm(dir, { recursive: true, force: true })
   }
+})
+
+async function advisorHost(t, defaults, llm) {
+  const ctx = new Context()
+  t.after(() => ctx.fiber.dispose())
+  ctx.provide('llm', llm)
+  await installServices(ctx)
+  await ctx.plugin(CommandRuntime)
+  await ctx.plugin(advisorPlugin, defaults)
+  const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), 'advisor-project-'))
+  t.after(() => fsp.rm(cwd, { recursive: true, force: true }))
+  const session = await createSession(ctx, 'consult', { cwd })
+  const agent = { id: session.id, session, ctx }
+  const signal = AbortSignal.timeout(5000)
+  const command = async input => {
+    const { result } = await ctx.commands.execute(agent, '/advisor ' + input, [], signal)
+    assert.equal(result.kind, 'success', result.text)
+    return result.text
+  }
+  let id = 0
+  const consult = async args => {
+    const batch = await ctx.tools.execute({
+      agent, signal, toolStep: ToolStep.capture(ctx.tools, agent),
+      calls: [{ type: 'tool-call', id: 'call-' + ++id, name: 'advisor', arguments: JSON.stringify(args) }],
+    })
+    return batch.results[0].result
+  }
+  return { command, consult, session, ctx, agent, cwd }
+}
+
+test('all sources receive the same turn brief and expose only advice to the caller', async t => {
+  const capture = `
+    const fs = require('node:fs')
+    const prompt = process.argv.includes('-p') ? process.argv.at(-1) : fs.readFileSync(0, 'utf8')
+    fs.writeFileSync('brief', prompt)
+    process.stdout.write('  Advice.\\n')
+  `
+  await installCli(t, 'codex', capture)
+  await installCli(t, 'agy', capture)
+  const llm = createScriptedLlm([() => chunksOf([
+    { type: 'text-delta', index: 0, text: 'Advice.' },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])])
+  const { command, consult, session, cwd, ctx, agent } = await advisorHost(t, {
+    enabled: true, provider: 'mock', model: 'strong',
+    codex: { model: 'alpha', reasoningEffort: 'high' },
+  }, llm)
+  session.append('turn/start', { turn: 1 })
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: 'Check parallel reads' }], source: { kind: 'user' },
+  }), { surfaceOp: 'append' })
+  const args = { question: 'Can this race?', context: 'Two views', files: ['a.ts', 'a.ts', 'b.ts'] }
+  const dsh = await consult(args)
+  assert.equal(dsh.value, 'Advice.')
+  assert.match(llm.requests[0].system, /independent, read-only technical advisor/)
+  const brief = llm.requests[0].messages[0].content[0].text
+  assert.equal(brief, [
+    '## Current User Request', 'Check parallel reads', '', '## Question for Advisor', 'Can this race?', '',
+    '## Context & Constraints Provided by Primary Agent', 'Two views', '',
+    '## Suggested Files / Entry Points', '- a.ts', '- b.ts',
+  ].join('\n'))
+  const definition = ctx.tools.get('advisor', agent)
+  for (const source of ['codex', 'agy']) {
+    await command(source)
+    assert.equal(ctx.tools.get('advisor', agent), definition)
+    const result = await consult(args)
+    assert.equal(result.value, '  Advice.\n')
+    assert.deepEqual(result.content, [{ type: 'text', text: result.value }])
+    assert.equal(result.meta.source, source)
+    assert.equal(result.meta.model, source === 'codex' ? 'alpha' : '')
+    assert.equal(result.meta.reasoningEffort, source === 'codex' ? 'high' : undefined)
+    assert.equal(await fsp.readFile(path.join(cwd, 'brief'), 'utf8'), brief)
+    await fsp.unlink(path.join(cwd, 'brief'))
+  }
+  assert.equal(llm.requests.length, 1)
+  assert.deepEqual(ctx.sessionProjections.snapshot(session, ['dsh-advisor:progress']).values['dsh-advisor:progress'], {})
+})
+
+test('session switches preserve separate models, effort, toggle and reset to the CLI default', async t => {
+  const { command } = await advisorHost(t, { enabled: true, source: 'agy' }, createScriptedLlm([]))
+  assert.match(await command('status'), /agy · CLI default · global default/)
+  assert.match(await command('codex product high'), /codex · product \(high\)/)
+  assert.match(await command('agy preview low'), /agy · preview \(low\)/)
+  assert.match(await command('off'), /advisor off · agy · preview/)
+  assert.match(await command('on'), /advisor on · agy · preview/)
+  assert.match(await command('mock/strong'), /mock\/strong · session/)
+  assert.match(await command('codex'), /codex · product \(high\)/)
+  assert.match(await command('effort default'), /product · session/)
+  assert.match(await command('agy'), /agy · preview \(low\)/)
+  assert.match(await command('dsh'), /mock\/strong · session/)
+  assert.match(await command('reset'), /agy · CLI default · global default/)
+})
+
+test('failed CLI calls retain UI diagnostics without sharing the route or retrying through DSH', async t => {
+  await installCli(t, 'agy', 'console.log("partial"); process.exitCode = 7')
+  const llm = createScriptedLlm([])
+  const { consult } = await advisorHost(t, { enabled: true, source: 'agy' }, llm)
+  const result = await consult({ question: 'Analyze this.' })
+  assert.equal(result.isError, true)
+  assert.deepEqual(result.content, [{ type: 'text', text: 'Error: Advisor consultation failed' }])
+  assert.equal(result.error.info.code, 'ADVISOR_FAILED')
+  assert.equal(result.meta.source, 'agy')
+  assert.match(result.meta.error, /agy exited with code 7/)
+  assert.equal(llm.requests.length, 0)
 })
 
 test('built lib/client.js executes in __ModuleLoader__ and registers Settings, Composer, and ToolView slots', async () => {

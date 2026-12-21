@@ -8,11 +8,11 @@ import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import z from '@deepseek-ai/schemastery'
 import { createAdvisorPipeline } from './readonly-tools.ts'
-import { AdvisorError, runAdvisorConsultation, type AdvisorProgressUpdate } from './advisor-runner.ts'
+import { AdvisorError, runAdvisorConsultation } from './advisor-runner.ts'
 import {
+  ADVISOR_COMMAND_HINT,
   COMMAND_NAME,
   DEFAULT_MAX_STEPS,
   DEFAULT_TIMEOUT_MS,
@@ -28,16 +28,20 @@ import {
   RECORD_STATE,
   TOOL_NAME,
   advisorProgressMapSchema,
+  advisorSources,
+  applyAdvisorCommand,
   advisorProgressRecordSchema,
   advisorSessionOverrideSchema,
   advisorTurnPromptStateSchema,
   isAdvisorReady,
   mergeAdvisorConfig,
-  normalizeBoundedInt,
   parseAdvisorCommand,
   type AdvisorEffectiveConfig,
   type AdvisorGlobalDefaults,
   type AdvisorProgressMap,
+  type AdvisorPresentationMeta,
+  type AdvisorSource,
+  type CliProfile,
   type AdvisorProgressRecord,
   type AdvisorSessionOverrideState,
 } from './shared.ts'
@@ -66,6 +70,9 @@ export const inject = [
 ] as const
 
 export interface Config {
+  source: Volatile<AdvisorSource>
+  codex: Volatile<CliProfile>
+  agy: Volatile<CliProfile>
   enabled: Volatile<boolean>
   provider: Volatile<string>
   model: Volatile<string>
@@ -74,7 +81,15 @@ export interface Config {
   timeoutMs: Volatile<number>
 }
 
+const cliProfile = () => z.object({
+  model: z.string().default(''),
+  reasoningEffort: z.string().default(''),
+}).default({ model: '', reasoningEffort: '' }).volatile()
+
 export const Config = z.object({
+  source: z.union([...advisorSources]).default('dsh').volatile(),
+  codex: cliProfile(),
+  agy: cliProfile(),
   enabled: z.boolean().default(false).volatile().description('Enable advisor by default for new sessions'),
   provider: z.string().default('').volatile().description('Default advisor provider id'),
   model: z.string().default('').volatile().description('Default advisor model id'),
@@ -114,33 +129,26 @@ function extractHumanMessageText(content: readonly { type: string; text?: string
 
 function readGlobalDefaults(config: Config): AdvisorGlobalDefaults {
   return {
-    enabled: config.enabled.get() === true,
-    provider: (config.provider.get() ?? '').trim(),
-    model: (config.model.get() ?? '').trim(),
-    reasoningEffort: (config.reasoningEffort.get() ?? '').trim(),
-    maxSteps: normalizeBoundedInt(config.maxSteps.get(), DEFAULT_MAX_STEPS, MIN_MAX_STEPS, MAX_MAX_STEPS),
-    timeoutMs: normalizeBoundedInt(config.timeoutMs.get(), DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS),
+    source: config.source.get(),
+    codex: config.codex.get(),
+    agy: config.agy.get(),
+    enabled: config.enabled.get(),
+    provider: config.provider.get(),
+    model: config.model.get(),
+    reasoningEffort: config.reasoningEffort.get(),
+    maxSteps: config.maxSteps.get(),
+    timeoutMs: config.timeoutMs.get(),
   }
 }
 
 function formatEffectiveStatus(effective: AdvisorEffectiveConfig): string {
   const scopeLabel = effective.overridden ? 'session override' : 'global default'
   const statusLabel = effective.enabled ? 'on' : 'off'
-  const routeLabel = effective.provider && effective.model
-    ? `${effective.provider}/${effective.model}${effective.reasoningEffort ? ` (${effective.reasoningEffort})` : ''}`
-    : '(no model selected)'
-  return `advisor ${statusLabel} · ${routeLabel} · ${scopeLabel}`
-}
-
-function sameProgressSteps(
-  a: readonly { tool: string; summary: string; ok: boolean }[],
-  b: readonly { tool: string; summary: string; ok: boolean }[],
-): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i]!.tool !== b[i]!.tool || a[i]!.summary !== b[i]!.summary || a[i]!.ok !== b[i]!.ok) return false
-  }
-  return true
+  const model = effective.source === 'dsh'
+    ? effective.provider && effective.model ? `${effective.provider}/${effective.model}` : '(no model selected)'
+    : `${effective.source} · ${effective.model || 'CLI default'}`
+  const effort = effective.reasoningEffort ? ` (${effective.reasoningEffort})` : ''
+  return `advisor ${statusLabel} · ${model}${effort} · ${scopeLabel}`
 }
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
@@ -188,7 +196,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   await ctx.sessionProjections.register({
     key: PROJECTION_PROGRESS_KEY,
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: advisorProgressMapSchema,
     init: (): AdvisorProgressMap => ({}),
     apply: (state, event: SessionEvent) => {
@@ -222,6 +230,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   const pipeline = createAdvisorPipeline(ctx)
 
+  // DSH passes the same frozen arguments to execute and presentationMeta.
+  // Keep UI data out of the value returned to programmatic tool callers.
+  const presentation = new WeakMap<object, AdvisorPresentationMeta>()
   const advisorTool = defineTool({
     name: TOOL_NAME,
     description: [
@@ -245,55 +256,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       },
     },
     output: {
-      schema: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          advice: { type: 'string', required: true },
-          provider: { type: 'string', required: true },
-          model: { type: 'string', required: true },
-          reasoningEffort: { type: 'string' },
-          stepsUsed: { type: 'integer', required: true },
-          maxSteps: { type: 'integer', required: true },
-          durationMs: { type: 'integer', required: true },
-          truncatedByMaxSteps: { type: 'boolean', required: true },
-          trace: {
-            type: 'array',
-            required: true,
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                tool: { type: 'string', required: true },
-                summary: { type: 'string', required: true },
-                ok: { type: 'boolean', required: true },
-              },
-            },
-          },
-          usage: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              inputTokens: { type: 'integer', required: true },
-              outputTokens: { type: 'integer', required: true },
-              reasoningTokens: { type: 'integer' },
-              cacheReadTokens: { type: 'integer' },
-            },
-          },
-        },
-      },
-      render: (_args, value) => [{ type: 'text', text: value.advice }],
-      presentationMeta: (_args, value): JsonValue => ({
-        provider: value.provider,
-        model: value.model,
-        ...(value.reasoningEffort !== undefined ? { reasoningEffort: value.reasoningEffort } : {}),
-        stepsUsed: value.stepsUsed,
-        maxSteps: value.maxSteps,
-        durationMs: value.durationMs,
-        truncatedByMaxSteps: value.truncatedByMaxSteps,
-        trace: value.trace,
-        ...(value.usage !== undefined ? { usage: value.usage } : {}),
-      }),
+      schema: { type: 'string' },
+      render: (_args, advice) => [{ type: 'text', text: advice }],
+      presentationMeta: args => presentation.get(args) ?? null,
     },
     isConcurrencySafe: () => false,
     async execute(args, exec) {
@@ -307,71 +272,49 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
       const session = exec.agent.session
       const effective = resolveEffectiveConfig(session)
-      if (!isAdvisorReady(effective)) {
-        throw new AdvisorError('advisor is disabled or missing provider/model configuration', 'ADVISOR_NOT_CONFIGURED')
-      }
-
       const currentTurnPrompt = turnPromptHandle.stateOf(session).prompt
       const callId = String(exec.callId)
-
-      let lastAction = ''
-      let lastStep = -1
-      let lastSteps: readonly { tool: string; summary: string; ok: boolean }[] = []
-
-      const emitProgress = (progress: AdvisorProgressUpdate): void => {
-        if (
-          progress.currentAction === lastAction
-          && progress.step === lastStep
-          && sameProgressSteps(progress.steps, lastSteps)
-        ) {
-          return
-        }
-        lastAction = progress.currentAction
-        lastStep = progress.step
-        lastSteps = progress.steps
+      const startedAt = Date.now()
+      const route = {
+        source: effective.source, provider: effective.provider, model: effective.model,
+        ...(effective.reasoningEffort ? { reasoningEffort: effective.reasoningEffort } : {}),
+      }
+      const report = (record: AdvisorProgressRecord) => {
         try {
-          appendPluginRecord(session, RECORD_PROGRESS, {
-            status: 'running',
-            entry: {
-              callId,
-              model: effective.model,
-              ...(effective.reasoningEffort !== undefined ? { reasoningEffort: effective.reasoningEffort } : {}),
-              step: progress.step,
-              maxSteps: progress.maxSteps,
-              currentAction: progress.currentAction,
-              steps: progress.steps,
-            },
-          })
-        } catch {
-          // Progress records must never abort or fail the consultation itself.
+          appendPluginRecord(session, RECORD_PROGRESS, record)
+        } catch (error) {
+          // The session may close while a cancelled call is draining.
+          if (!exec.signal.aborted) console.warn('Cannot record advisor progress', error)
         }
       }
-
       try {
-        return await runAdvisorConsultation(
-          { llm: ctx.llm, pipeline },
-          effective,
-          {
-            question,
-            ...(args.context !== undefined ? { context: args.context } : {}),
-            ...(args.files !== undefined ? { files: args.files } : {}),
-            currentTurnPrompt,
-            sessionId: exec.agent.id,
-          },
-          exec,
-          emitProgress,
+        const result = await runAdvisorConsultation(
+          { llm: ctx.llm, pipeline }, effective, { ...args, question, currentTurnPrompt }, exec,
+          progress => report({ status: 'running', entry: { callId, ...route, ...progress } }),
         )
+        const { advice, ...details } = result
+        presentation.set(args, { ...route, ...details, durationMs: Date.now() - startedAt })
+        return advice
+      } catch (error) {
+        presentation.set(args, {
+          ...route, durationMs: Date.now() - startedAt, error: error instanceof Error ? error.message : String(error),
+        })
+        exec.signal.throwIfAborted()
+        if (error instanceof AdvisorError && error.code === 'ADVISOR_TIMEOUT') throw error
+        throw new AdvisorError('Advisor consultation failed', 'ADVISOR_FAILED')
       } finally {
-        try {
-          appendPluginRecord(session, RECORD_PROGRESS, {
-            status: 'done',
-            callId,
-          })
-        } catch {
-          // Session may already be closed or disposed on cancellation.
-        }
+        report({ status: 'done', callId })
       }
     },
+  })
+
+  // The success projector does not run on errors.
+  ctx.on('tools/execute', async (exec, next) => {
+    if (exec.definition !== advisorTool) return next()
+    const result = await next()
+    if (!result.isError) return result
+    const meta = presentation.get(exec.arguments as object)
+    return meta ? { ...result, meta } : result
   })
 
   // Unscoped catalog queries need the definition even before a session enables it.
@@ -398,7 +341,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       definitionId: CommandDefinitionId(PLUGIN_ID),
       name: COMMAND_NAME,
       description: 'Configure the read-only advisor for the current session',
-      input: { hint: '[status|on|off|reset|effort <level|default>|<provider>/<model> [effort]]' },
+      input: { hint: ADVISOR_COMMAND_HINT },
       handler: async ({ agent, rawInput, signal }) => {
         const parsed = parseAdvisorCommand(rawInput)
         if (parsed.kind === 'invalid') {
@@ -415,17 +358,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
 
         const current = stateHandle.stateOf(agent.session)
-        const { patch } = parsed
-        const next: AdvisorSessionOverrideState = { ...current, ...patch, hasOverride: true }
-        const target = mergeAdvisorConfig(readGlobalDefaults(config), next)
-        if ((patch.model || patch.reasoningEffort) && target.provider && target.model) {
+        const defaults = readGlobalDefaults(config)
+        const active = current.source ?? defaults.source ?? 'dsh'
+        const next = applyAdvisorCommand(current, active, parsed)
+        const target = mergeAdvisorConfig(defaults, next)
+        if (target.source === 'dsh' && parsed.kind === 'set' && (parsed.patch.model || parsed.patch.reasoningEffort)
+          && target.provider && target.model) {
           try {
             const info = await ctx.llm.resolveModelInfo(target.provider, target.model, signal)
             if (target.reasoningEffort && !info.reasoning?.efforts.some(e => e.id === target.reasoningEffort)) {
-              if (patch.reasoningEffort) {
+              if (parsed.patch.reasoningEffort) {
                 return {
                   kind: 'error',
-                  text: `unsupported reasoning effort "${patch.reasoningEffort}" for ${target.provider}/${target.model}`,
+                  text: `unsupported reasoning effort "${parsed.patch.reasoningEffort}" for ${target.provider}/${target.model}`,
                 }
               }
               // Do not carry an incompatible session or global effort to a new model.

@@ -25,6 +25,7 @@ test('mergeAdvisorConfig applies defaults, bounds, and session overrides', () =>
 
   const base = mergeAdvisorConfig(defaults, undefined)
   assert.deepEqual(base, {
+    source: 'dsh',
     enabled: false,
     provider: 'openai',
     model: 'gpt-5',
@@ -43,6 +44,7 @@ test('mergeAdvisorConfig applies defaults, bounds, and session overrides', () =>
     reasoningEffort: '',
   })
   assert.deepEqual(overridden, {
+    source: 'dsh',
     enabled: true,
     provider: 'anthropic',
     model: 'claude-opus-4',

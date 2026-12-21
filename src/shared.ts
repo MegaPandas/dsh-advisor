@@ -7,7 +7,6 @@ export const COMMAND_NAME = 'advisor'
 
 export const RECORD_STATE = 'plugin:dsh-advisor/state' as const
 export const RECORD_PROGRESS = 'plugin:dsh-advisor/progress' as const
-
 export const PROJECTION_STATE_KEY = 'dsh-advisor:state' as const
 export const PROJECTION_PROGRESS_KEY = 'dsh-advisor:progress' as const
 export const PROJECTION_TURN_PROMPT_KEY = 'dsh-advisor:turnPrompt' as const
@@ -15,12 +14,21 @@ export const PROJECTION_TURN_PROMPT_KEY = 'dsh-advisor:turnPrompt' as const
 export const DEFAULT_MAX_STEPS = 5
 export const MIN_MAX_STEPS = 1
 export const MAX_MAX_STEPS = 12
-
 export const DEFAULT_TIMEOUT_MS = 120_000
 export const MIN_TIMEOUT_MS = 5_000
 export const MAX_TIMEOUT_MS = 600_000
 
+export const advisorSources = ['dsh', 'codex', 'agy'] as const
+export type AdvisorSource = typeof advisorSources[number]
+const sourceSchema = z.enum(advisorSources)
+
+const cliProfileSchema = z.object({ model: z.string(), reasoningEffort: z.string() })
+export type CliProfile = z.infer<typeof cliProfileSchema>
+
 export interface AdvisorGlobalDefaults {
+  source?: AdvisorSource
+  codex?: CliProfile
+  agy?: CliProfile
   enabled: boolean
   provider: string
   model: string
@@ -29,16 +37,10 @@ export interface AdvisorGlobalDefaults {
   timeoutMs: number
 }
 
-export interface AdvisorSessionOverrideState {
-  hasOverride: boolean
-  enabled?: boolean
-  provider?: string
-  model?: string
-  /** Empty string explicitly clears any global effort override back to model default. */
-  reasoningEffort?: string
-}
+export type AdvisorSessionOverrideState = z.infer<typeof advisorSessionOverrideSchema>
 
 export interface AdvisorEffectiveConfig {
+  source: AdvisorSource
   enabled: boolean
   provider: string
   model: string
@@ -48,71 +50,42 @@ export interface AdvisorEffectiveConfig {
   overridden: boolean
 }
 
-export interface AdvisorTraceStep {
-  tool: string
-  summary: string
-  ok: boolean
-}
-
-export interface AdvisorProgressEntry {
-  callId: string
-  model: string
-  reasoningEffort?: string
-  step: number
-  maxSteps: number
-  currentAction: string
-  steps: AdvisorTraceStep[]
-}
-
-export type AdvisorProgressMap = Record<string, AdvisorProgressEntry>
-
-export interface AdvisorPresentationMeta {
-  provider: string
-  model: string
-  reasoningEffort?: string
-  stepsUsed: number
-  maxSteps: number
-  durationMs: number
-  truncatedByMaxSteps: boolean
-  trace: AdvisorTraceStep[]
-  usage?: {
-    inputTokens: number
-    outputTokens: number
-    reasoningTokens?: number
-    cacheReadTokens?: number
-  }
-}
-
 export const advisorSessionOverrideSchema = z.object({
   hasOverride: z.boolean(),
   enabled: z.boolean().optional(),
+  source: sourceSchema.optional(),
   provider: z.string().optional(),
   model: z.string().optional(),
   reasoningEffort: z.string().optional(),
+  codex: cliProfileSchema.partial().optional(),
+  agy: cliProfileSchema.partial().optional(),
 })
-
-export const advisorTraceStepSchema = z.object({
-  tool: z.string(),
-  summary: z.string(),
-  ok: z.boolean(),
-})
-
-export const advisorProgressEntrySchema = z.object({
-  callId: z.string(),
-  model: z.string(),
-  reasoningEffort: z.string().optional(),
-  step: z.number(),
-  maxSteps: z.number(),
-  currentAction: z.string(),
-  steps: z.array(advisorTraceStepSchema),
-})
-
-export const advisorProgressMapSchema = z.record(z.string(), advisorProgressEntrySchema)
 
 export const advisorTurnPromptStateSchema = z.object({
   turn: z.number(),
   prompt: z.string().nullable(),
 })
+
+const traceSchema = z.object({ tool: z.string(), summary: z.string(), ok: z.boolean() })
+export type AdvisorTraceStep = z.infer<typeof traceSchema>
+
+const routeSchema = z.object({
+  source: sourceSchema,
+  provider: z.string(),
+  model: z.string(),
+  reasoningEffort: z.string().optional(),
+})
+
+export const advisorProgressEntrySchema = routeSchema.extend({
+  callId: z.string(),
+  step: z.number().optional(),
+  maxSteps: z.number().optional(),
+  currentAction: z.string(),
+  steps: z.array(traceSchema),
+})
+
+export const advisorProgressMapSchema = z.record(z.string(), advisorProgressEntrySchema)
+export type AdvisorProgressMap = z.infer<typeof advisorProgressMapSchema>
 
 export const advisorProgressRecordSchema = z.discriminatedUnion('status', [
   z.object({
@@ -127,6 +100,21 @@ export const advisorProgressRecordSchema = z.discriminatedUnion('status', [
 
 export type AdvisorProgressRecord = z.infer<typeof advisorProgressRecordSchema>
 
+export type AdvisorPresentationMeta = z.infer<typeof routeSchema> & {
+  durationMs: number
+  error?: string
+  stepsUsed?: number
+  maxSteps?: number
+  truncatedByMaxSteps?: boolean
+  trace?: AdvisorTraceStep[]
+  usage?: {
+    inputTokens: number
+    outputTokens: number
+    reasoningTokens?: number
+    cacheReadTokens?: number
+  }
+}
+
 export function normalizeBoundedInt(value: unknown, fallback: number, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
   const rounded = Math.trunc(value)
@@ -139,49 +127,33 @@ export function mergeAdvisorConfig(
   defaults: Partial<AdvisorGlobalDefaults> | undefined,
   override: AdvisorSessionOverrideState | undefined,
 ): AdvisorEffectiveConfig {
-  const baseEnabled = defaults?.enabled === true
-  const baseProvider = (defaults?.provider ?? '').trim()
-  const baseModel = (defaults?.model ?? '').trim()
-  const baseEffort = (defaults?.reasoningEffort ?? '').trim()
-  const maxSteps = normalizeBoundedInt(defaults?.maxSteps, DEFAULT_MAX_STEPS, MIN_MAX_STEPS, MAX_MAX_STEPS)
-  const timeoutMs = normalizeBoundedInt(defaults?.timeoutMs, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
-
-  const hasOverride = override?.hasOverride === true
-  if (!hasOverride) {
-    return {
-      enabled: baseEnabled,
-      provider: baseProvider,
-      model: baseModel,
-      ...(baseEffort !== '' ? { reasoningEffort: baseEffort } : {}),
-      maxSteps,
-      timeoutMs,
-      overridden: false,
-    }
-  }
-
-  const enabled = override.enabled ?? baseEnabled
-  const provider = (override.provider ?? baseProvider).trim()
-  const model = (override.model ?? baseModel).trim()
-  const effort = (override.reasoningEffort !== undefined ? override.reasoningEffort : baseEffort).trim()
-
+  const session = override?.hasOverride ? override : undefined
+  const source = session?.source ?? defaults?.source ?? 'dsh'
+  const profile = source === 'dsh' ? {
+    model: session?.model ?? defaults?.model,
+    reasoningEffort: session?.reasoningEffort ?? defaults?.reasoningEffort,
+  } : { ...defaults?.[source], ...session?.[source] }
+  const effort = profile.reasoningEffort?.trim()
   return {
-    enabled,
-    provider,
-    model,
-    ...(effort !== '' ? { reasoningEffort: effort } : {}),
-    maxSteps,
-    timeoutMs,
-    overridden: true,
+    enabled: session?.enabled ?? defaults?.enabled ?? false,
+    source,
+    provider: source === 'dsh' ? (session?.provider ?? defaults?.provider ?? '').trim() : '',
+    model: profile.model?.trim() ?? '',
+    ...(effort ? { reasoningEffort: effort } : {}),
+    maxSteps: normalizeBoundedInt(defaults?.maxSteps, DEFAULT_MAX_STEPS, MIN_MAX_STEPS, MAX_MAX_STEPS),
+    timeoutMs: normalizeBoundedInt(defaults?.timeoutMs, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS),
+    overridden: !!session,
   }
 }
 
-export function isAdvisorReady(config: Pick<AdvisorEffectiveConfig, 'enabled' | 'provider' | 'model'>): boolean {
-  return config.enabled && config.provider.trim() !== '' && config.model.trim() !== ''
+export function isAdvisorReady(config: AdvisorEffectiveConfig): boolean {
+  return config.enabled && (config.source !== 'dsh' || !!(config.provider && config.model))
 }
 
 export type ParsedAdvisorCommand =
   | { kind: 'status' }
   | { kind: 'reset' }
+  | { kind: 'source'; source: AdvisorSource; profile?: CliProfile }
   | {
     kind: 'set'
     patch: {
@@ -193,8 +165,9 @@ export type ParsedAdvisorCommand =
   }
   | { kind: 'invalid'; usage: string }
 
-export const ADVISOR_COMMAND_USAGE =
-  'Usage: /advisor [status | on | off | reset | effort <level|default> | <provider>/<model> [effort]]'
+export const ADVISOR_COMMAND_HINT =
+  '[status | on | off | reset | effort <level|default> | dsh | <provider>/<model> [effort] | codex|agy [model|default [effort]]]'
+export const ADVISOR_COMMAND_USAGE = `Usage: /advisor ${ADVISOR_COMMAND_HINT}`
 
 export function parseAdvisorCommand(rawInput: string): ParsedAdvisorCommand {
   const trimmed = rawInput.trim()
@@ -209,6 +182,21 @@ export function parseAdvisorCommand(rawInput: string): ParsedAdvisorCommand {
     if (first === 'on') return { kind: 'set', patch: { enabled: true } }
     if (first === 'off') return { kind: 'set', patch: { enabled: false } }
     if (first === 'reset') return { kind: 'reset' }
+  }
+
+  if (first === 'dsh' && tokens.length === 1) return { kind: 'source', source: first }
+  if (first === 'codex' || first === 'agy') {
+    if (tokens.length === 1) return { kind: 'source', source: first }
+    if (tokens.length > 3) return { kind: 'invalid', usage: ADVISOR_COMMAND_USAGE }
+    const [, model, effort] = tokens
+    return {
+      kind: 'source',
+      source: first,
+      profile: {
+        model: model === 'default' ? '' : model!,
+        reasoningEffort: !effort || effort === 'default' ? '' : effort,
+      },
+    }
   }
 
   if (first === 'effort') {
@@ -250,6 +238,27 @@ export function parseAdvisorCommand(rawInput: string): ParsedAdvisorCommand {
       ...(effortArg !== undefined ? { reasoningEffort: effortArg === 'default' ? '' : effortArg } : {}),
     },
   }
+}
+
+export function applyAdvisorCommand(
+  current: AdvisorSessionOverrideState,
+  source: AdvisorSource,
+  command: Extract<ParsedAdvisorCommand, { kind: 'set' | 'source' }>,
+): AdvisorSessionOverrideState {
+  const next = { ...current, hasOverride: true }
+  if (command.kind === 'source') {
+    next.source = command.source
+    next.enabled = true
+    if (command.source !== 'dsh' && command.profile) next[command.source] = command.profile
+    return next
+  }
+  const { patch } = command
+  if (patch.model) return { ...next, ...patch, source: 'dsh' }
+  if (source !== 'dsh' && patch.reasoningEffort !== undefined) {
+    next[source] = { ...current[source], reasoningEffort: patch.reasoningEffort }
+    return next
+  }
+  return { ...next, ...patch }
 }
 
 export function formatAdvisorToggleCommand(enabled: boolean): string {
