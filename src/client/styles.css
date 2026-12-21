@@ -152,7 +152,30 @@
   gap: 6px;
 }
 
-.dsh-advisor-field label { font-weight: 500; }
+.dsh-advisor-field label,
+.dsh-advisor-field > span:first-child { font-weight: 500; }
+
+.dsh-advisor-sources {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.45fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-module-platform, #8882);
+}
+
+.dsh-advisor-field .dsh-advisor-sources button {
+  min-width: 0;
+  padding: 5px 2px;
+  color: var(--advisor-muted);
+}
+
+.dsh-advisor-field .dsh-advisor-sources button[aria-pressed="true"] {
+  color: var(--advisor-accent);
+  font-weight: 600;
+  background: var(--dsw-alias-bg-layer-1, white);
+  box-shadow: 0 1px 3px #0002;
+}
 
 .dsh-advisor-select,
 .dsh-advisor-input {
@@ -213,13 +236,13 @@
   background: var(--advisor-hover);
 }
 
-.dsh-advisor-actions .dsh-advisor-btn-primary {
+:is(.dsh-advisor-popover, .dsh-advisor-actions) .dsh-advisor-btn-primary {
   background: var(--dsw-alias-button-primary-fill, #111);
   color: var(--dsw-alias-label-primary-inverted, white);
   border-color: transparent;
 }
 
-.dsh-advisor-actions .dsh-advisor-btn-primary:hover:enabled {
+:is(.dsh-advisor-popover, .dsh-advisor-actions) .dsh-advisor-btn-primary:hover:enabled {
   background: var(--dsw-alias-button-primary-hover, #333);
 }
 

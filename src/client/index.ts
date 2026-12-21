@@ -51,9 +51,13 @@ export function apply(ctx: ClientContext): void {
         advisorConfig: configForm,
         advisorCatalog: catalogStore,
       },
-      refreshCatalog: () => { catalogStore.refresh() },
+      watchCatalog: catalogStore.watch,
+      refreshCatalog: catalogStore.refresh,
       saveSettings: async (next: AdvisorGlobalDefaults, expectedRevision: number | undefined) => {
         const ops: SettingsPathOpView[] = [
+          { op: 'set', path: ['source'], value: next.source },
+          { op: 'set', path: ['codex'], value: next.codex },
+          { op: 'set', path: ['agy'], value: next.agy },
           { op: 'set', path: ['enabled'], value: next.enabled },
           { op: 'set', path: ['provider'], value: next.provider },
           { op: 'set', path: ['model'], value: next.model },
@@ -76,7 +80,8 @@ export function apply(ctx: ClientContext): void {
         advisorConfig: configForm,
         advisorCatalog: catalogStore,
       },
-      refreshCatalog: () => { catalogStore.refresh() },
+      watchCatalog: catalogStore.watch,
+      refreshCatalog: catalogStore.refresh,
       runCommand: async (line: string): Promise<string | null> => {
         const result = await ctx.remote.commands.execute(sessionId, line, [])
         if (!result.ok) return `${result.error.message} (${result.error.code})`

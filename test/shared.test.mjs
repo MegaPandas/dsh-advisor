@@ -7,6 +7,7 @@ import {
   formatAdvisorEffortCommand,
   formatAdvisorModelCommand,
   formatAdvisorResetCommand,
+  formatAdvisorSourceCommand,
   formatAdvisorToggleCommand,
   isAdvisorReady,
   mergeAdvisorConfig,
@@ -108,4 +109,10 @@ test('formatAdvisor*Command round-trips through parseAdvisorCommand', () => {
     parseAdvisorCommand(formatAdvisorResetCommand().replace('/advisor ', '')),
     { kind: 'reset' },
   )
+})
+
+test('CLI session commands distinguish reselecting a profile from clearing the model and effort', () => {
+  assert.equal(formatAdvisorSourceCommand('codex'), '/advisor codex')
+  assert.equal(formatAdvisorSourceCommand('codex', { model: '', reasoningEffort: '' }), '/advisor codex default default')
+  assert.equal(formatAdvisorSourceCommand('agy', { model: ' preview ', reasoningEffort: 'high' }), '/advisor agy preview high')
 })

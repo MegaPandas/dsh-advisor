@@ -26,9 +26,9 @@ const cliProfileSchema = z.object({ model: z.string(), reasoningEffort: z.string
 export type CliProfile = z.infer<typeof cliProfileSchema>
 
 export interface AdvisorGlobalDefaults {
-  source?: AdvisorSource
-  codex?: CliProfile
-  agy?: CliProfile
+  source: AdvisorSource
+  codex: CliProfile
+  agy: CliProfile
   enabled: boolean
   provider: string
   model: string
@@ -259,6 +259,11 @@ export function applyAdvisorCommand(
     return next
   }
   return { ...next, ...patch }
+}
+
+export function formatAdvisorSourceCommand(source: AdvisorSource, profile?: CliProfile): string {
+  if (source === 'dsh' || !profile) return `/advisor ${source}`
+  return `/advisor ${source} ${profile.model.trim() || 'default'} ${profile.reasoningEffort || 'default'}`
 }
 
 export function formatAdvisorToggleCommand(enabled: boolean): string {

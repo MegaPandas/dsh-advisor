@@ -2,7 +2,7 @@ export const NS = 'dshAdvisor'
 
 export const en = {
   'settings.enabled': 'Enable advisor by default',
-  'settings.enabledHint': 'The advisor receives the current request, the brief and results from read-only checks.',
+  'settings.enabledHint': 'The selected advisor receives the current request and the primary model’s question, context and file hints.',
   'settings.maxSteps': 'Max check rounds',
   'settings.timeoutSec': 'Timeout (seconds)',
   'settings.range': 'Whole number, {min}–{max}',
@@ -14,6 +14,15 @@ export const en = {
   'settings.readOnly': 'Settings are read-only in this deployment.',
   'settings.saveFailed': 'Save failed. Discard to reload the latest settings.',
 
+  'source.label': 'Advisor source',
+  'source.dsh': 'DSH',
+  'source.codex': 'Codex',
+  'source.agy': 'Antigravity',
+  'cli.model': 'Model ID',
+  'cli.default': 'CLI default',
+  'cli.hint': 'Use a model ID supported by this CLI, or leave it blank.',
+  'cli.invalid': 'Enter a model ID without spaces. Leave it blank for the default.',
+  'cli.apply': 'Apply to session',
   'model.label': 'Advisor model',
   'model.placeholder': 'Select a model…',
   'model.missing': '{route} (unavailable)',
@@ -32,7 +41,7 @@ export const en = {
   'popover.session': 'Customized for this session',
   'popover.inherited': 'Using global defaults',
   'popover.toggle': 'Enable advisor for this session',
-  'popover.offHint': 'Selecting a model turns on the advisor for this session.',
+  'popover.offHint': 'Selecting a source or model turns on the advisor for this session.',
   'popover.sameModelWarn': 'Same as the primary model. Try a different model or higher effort for a second perspective.',
   'popover.reset': 'Use global defaults',
 
@@ -52,7 +61,7 @@ export type AdvisorLocaleKey = keyof typeof en
 
 export const zh: Record<AdvisorLocaleKey, string> = {
   'settings.enabled': '默认启用顾问',
-  'settings.enabledHint': '顾问模型会收到本轮用户请求、主模型的简报和只读查证结果。',
+  'settings.enabledHint': '所选顾问会收到本轮用户请求和主模型提供的问题、背景及文件线索。',
   'settings.maxSteps': '最多查证轮数',
   'settings.timeoutSec': '咨询超时（秒）',
   'settings.range': '请输入 {min}–{max} 的整数',
@@ -64,6 +73,15 @@ export const zh: Record<AdvisorLocaleKey, string> = {
   'settings.readOnly': '当前部署的设置为只读。',
   'settings.saveFailed': '保存失败。可放弃更改以重新载入最新设置。',
 
+  'source.label': '顾问来源',
+  'source.dsh': 'DSH',
+  'source.codex': 'Codex',
+  'source.agy': 'Antigravity',
+  'cli.model': '模型 ID',
+  'cli.default': 'CLI 默认',
+  'cli.hint': '填写该 CLI 支持的模型 ID，留空沿用默认模型。',
+  'cli.invalid': '模型 ID 不能含空格，使用默认模型请留空。',
+  'cli.apply': '应用到当前会话',
   'model.label': '顾问模型',
   'model.placeholder': '选择模型…',
   'model.missing': '{route}（不可用）',
@@ -82,7 +100,7 @@ export const zh: Record<AdvisorLocaleKey, string> = {
   'popover.session': '已为当前会话单独设置',
   'popover.inherited': '沿用全局默认设置',
   'popover.toggle': '在当前会话启用顾问',
-  'popover.offHint': '选择模型会在当前会话中启用顾问。',
+  'popover.offHint': '选择来源或模型会在当前会话中启用顾问。',
   'popover.sameModelWarn': '顾问与主模型相同。可换用其他模型或提高思考强度，获得不同视角。',
   'popover.reset': '恢复全局默认设置',
 

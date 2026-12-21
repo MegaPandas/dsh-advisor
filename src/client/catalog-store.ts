@@ -7,75 +7,51 @@ export interface CatalogStoreState {
 }
 
 export interface CatalogStore extends HostObservable<CatalogStoreState> {
+  watch(): () => void
   refresh(): void
   dispose(): void
 }
 
 export function createCatalogStore(ctx: ClientContext): CatalogStore {
-  let state: CatalogStoreState = {
-    status: 'idle',
-    catalog: null,
-    error: null,
-  }
+  let state: CatalogStoreState = { status: 'idle', catalog: null, error: null }
   const listeners = new Set<() => void>()
-  let generation = 0
+  let viewers = 0
+  let stale = true
   let disposed = false
-  let loading = false
 
-  const emit = (): void => {
-    for (const listener of listeners) {
-      listener()
-    }
+  const publish = (next: CatalogStoreState) => {
+    state = next
+    for (const listener of listeners) listener()
   }
 
   const load = async (): Promise<void> => {
-    if (disposed || loading) return
-    loading = true
-    const currentGen = ++generation
-    state = {
-      status: 'loading',
-      catalog: state.catalog,
-      error: null,
-    }
-    emit()
-
+    if (disposed || !viewers || !stale || state.status === 'loading') return
+    stale = false
+    publish({ status: 'loading', catalog: state.catalog, error: null })
+    let next: CatalogStoreState
     try {
       const response = await ctx.remote.models.catalog()
-      if (disposed || currentGen !== generation) return
-      if (response.ok) {
-        state = {
-          status: 'ready',
-          catalog: response.value,
-          error: null,
-        }
-      } else {
-        state = {
-          status: 'error',
-          catalog: state.catalog,
-          error: response.error.message,
-        }
-      }
-    } catch (error: unknown) {
-      if (disposed || currentGen !== generation) return
-      state = {
-        status: 'error',
-        catalog: state.catalog,
-        error: error instanceof Error ? error.message : String(error),
-      }
-    } finally {
-      loading = false
-      if (!disposed) emit()
+      next = response.ok
+        ? { status: 'ready', catalog: response.value, error: null }
+        : { status: 'error', catalog: state.catalog, error: response.error.message }
+    } catch (error) {
+      next = { status: 'error', catalog: state.catalog, error: error instanceof Error ? error.message : String(error) }
+    }
+    if (disposed) return
+    // An update during the request invalidates its response. Fetch once for all waiting views.
+    if (stale) {
+      state = { status: 'idle', catalog: null, error: null }
+      if (viewers) return load()
+    } else {
+      publish(next)
     }
   }
 
   const refresh = (): void => {
-    if (disposed) return
-    generation += 1
-    loading = false
-    void load()
+    if (disposed || stale) return
+    stale = true
+    if (viewers) queueMicrotask(load)
   }
-
-  void load()
 
   const disposers = [
     ctx.on('connection/reset', refresh),
@@ -88,18 +64,19 @@ export function createCatalogStore(ctx: ClientContext): CatalogStore {
 
   return {
     getSnapshot: () => state,
-    subscribe: (listener) => {
+    subscribe(listener) {
       listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
+      return () => { listeners.delete(listener) }
+    },
+    watch() {
+      viewers++
+      void load()
+      return () => { viewers-- }
     },
     refresh,
-    dispose: () => {
+    dispose() {
       disposed = true
-      for (const dispose of disposers) {
-        dispose()
-      }
+      for (const dispose of disposers) dispose()
       listeners.clear()
     },
   }

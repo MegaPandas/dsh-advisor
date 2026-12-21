@@ -32,26 +32,27 @@ export function AdvisorToolRow(props: AdvisorToolRowProps) {
   const result = props.phase === 'result' ? props.block : undefined
   const meta = readMeta(result?.meta)
   const trace = result ? (Array.isArray(meta?.trace) ? meta.trace : []) : progress?.steps ?? []
-  const advice = result?.content.flatMap(b => b.type === 'text' ? [b.text] : []).join('\n').trim()
-  const error = result?.isError ? result.error?.reason || advice || t('tool.failed') : undefined
+  const advice = result?.content.flatMap(b => b.type === 'text' ? [b.text] : []).join('\n')
+  const error = result?.isError ? meta?.error || result.error?.reason || advice || t('tool.failed') : undefined
 
-  let summary: string
+  const route = result ? meta : progress
+  const summaryParts = [
+    route?.source && t(`source.${route.source}`),
+    route?.model,
+    route?.reasoningEffort,
+  ]
   if (result) {
-    summary = error ?? [
-      meta?.model,
-      meta?.reasoningEffort,
-      trace.length ? t('tool.checks', { count: trace.length }) : '',
-      typeof meta?.durationMs === 'number' ? formatDuration(meta.durationMs) : '',
-    ].filter(Boolean).join(' · ')
-  } else if (progress) {
-    const { currentAction, step, maxSteps, model } = progress
-    const action = currentAction === 'synthesizing' ? t('tool.synthesizing')
-      : currentAction === 'consulting' ? t('tool.consulting')
-        : currentAction === 'analyzing' ? t('tool.analyzing') : currentAction
-    summary = `${model} · ${step}/${maxSteps} · ${action}`
+    if (error) summaryParts.push(t('tool.failed'))
+    if (trace.length) summaryParts.push(t('tool.checks', { count: trace.length }))
+    if (typeof meta?.durationMs === 'number') summaryParts.push(formatDuration(meta.durationMs))
   } else {
-    summary = t('tool.consulting')
+    const { currentAction, step, maxSteps } = progress ?? {}
+    if (step && maxSteps) summaryParts.push(`${step}/${maxSteps}`)
+    summaryParts.push(currentAction === 'synthesizing' ? t('tool.synthesizing')
+      : currentAction === 'analyzing' ? t('tool.analyzing')
+        : !currentAction || currentAction === 'consulting' ? t('tool.consulting') : currentAction)
   }
+  const summary = summaryParts.filter(Boolean).join(' · ')
 
   return (
     <div className="dsh-advisor-tool">

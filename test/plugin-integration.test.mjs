@@ -4,7 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import test from 'node:test'
-import * as zod from 'zod'
+import { createRequire } from 'node:module'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -298,7 +300,7 @@ test('failed CLI calls retain UI diagnostics without sharing the route or retryi
   assert.equal(llm.requests.length, 0)
 })
 
-test('built lib/client.js executes in __ModuleLoader__ and registers Settings, Composer, and ToolView slots', async () => {
+async function webPlugin() {
   const clientCode = await fsp.readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   const registeredModules = []
   const registeredSlots = []
@@ -311,36 +313,28 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
         },
       },
     },
-    console,
+    console, queueMicrotask,
   }
   vm.runInNewContext(clientCode, sandbox)
 
   assert.equal(registeredModules.length, 1)
   assert.equal(registeredModules[0].id, '@megapandas/dsh-advisor')
 
-  const exported = registeredModules[0].factory((id) => {
-    if (id === 'react') {
-      return {
-        useEffect() {},
-        useId: () => 'id',
-        useLayoutEffect() {},
-        useMemo: (fn) => fn(),
-        useRef: (v) => ({ current: v }),
-        useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
-      }
-    }
-    if (id === 'react-dom') return { createPortal: (el) => el }
-    if (id === 'react/jsx-runtime') return { jsx: () => null, jsxs: () => null, Fragment: 'fragment' }
-    if (id === 'zod') return zod
-    throw new Error(`Unexpected external client require: ${id}`)
-  })
+  const exported = registeredModules[0].factory(createRequire(import.meta.url))
+  let locales
+  let requests = 0
+  const events = new Map()
+  const on = (event, listener) => {
+    events.set(event, listener)
+    return () => events.delete(event)
+  }
 
   assert.equal(typeof exported.apply, 'function')
   assert.ok(Array.isArray(exported.inject))
 
   const fakeClientCtx = {
     effect(fn) { fn() },
-    locale: { register: () => () => {} },
+    locale: { register(_ns, messages) { locales = messages } },
     configForms: {
       get: () => ({
         getSnapshot: () => ({ status: 'ready', value: {}, base: {}, user: {}, revision: 0, writable: true }),
@@ -351,11 +345,16 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
       }),
     },
     remote: {
-      $on: () => () => {},
-      models: { catalog: async () => ({ ok: true, value: { default: { provider: 'mock', model: 'm' }, routableProviders: ['mock'], groups: [], failures: [] } }) },
+      $on: on,
+      models: {
+        async catalog() {
+          requests++
+          return { ok: true, value: { default: { provider: 'mock', model: 'm' }, groups: [] } }
+        },
+      },
       commands: { execute: async () => ({ ok: true, value: { commandId: '1', result: { kind: 'success' } } }) },
     },
-    on: () => () => {},
+    on,
     slots: {
       inject(_name, register) { return register() },
       register(spec, component) {
@@ -367,10 +366,37 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
 
   exported.apply(fakeClientCtx)
   assert.ok(exported.inject.includes('remote.models'))
+  return { registeredSlots, locales, events, requests: () => requests }
+}
+
+test('built Web slots share a lazy catalog and coalesce reconnect and provider updates', async () => {
+  const { registeredSlots, events, requests } = await webPlugin()
+  const settings = registeredSlots[0].spec.inject()
+  const composer = registeredSlots[1].spec.inject('chat')
+  const update = async () => {
+    for (const listener of events.values()) listener()
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  assert.equal(events.size, 6)
+  await update()
+  assert.equal(requests(), 0)
+  const closeSettings = settings.watchCatalog()
+  const closeComposer = composer.watchCatalog()
   await new Promise(resolve => setImmediate(resolve))
-  const catalog = registeredSlots[0].spec.inject().hooks.advisorCatalog.getSnapshot()
+  assert.equal(requests(), 1)
+  const catalog = composer.hooks.advisorCatalog.getSnapshot()
   assert.equal(catalog.status, 'ready')
   assert.equal(catalog.catalog.default.model, 'm')
+  closeSettings()
+  await update()
+  assert.equal(requests(), 2)
+  closeComposer()
+  await update()
+  assert.equal(requests(), 2)
+  const closeReopened = settings.watchCatalog()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests(), 3)
+  closeReopened()
   assert.deepEqual(
     registeredSlots.map((s) => ({ name: s.spec.name, key: s.spec.key, id: s.spec.id })),
     [
@@ -379,4 +405,49 @@ test('built lib/client.js executes in __ModuleLoader__ and registers Settings, C
       { name: 'tool.call.toolview', key: 'advisor', id: undefined },
     ],
   )
+})
+
+test('CLI settings show the selected profile and hide DSH controls in both locales', async () => {
+  const { registeredSlots, locales } = await webPlugin()
+  const { component, spec } = registeredSlots[0]
+  const { hooks, ...injected } = spec.inject()
+  const value = {
+    enabled: true, source: 'agy', codex: { model: 'other', reasoningEffort: '' },
+    agy: { model: 'preview', reasoningEffort: 'high' },
+  }
+  for (const lang of ['zh', 'en']) {
+    const html = renderToStaticMarkup(createElement(component, {
+      ...injected, t: key => locales[lang][key],
+      useAdvisorConfig: select => select({ status: 'ready', writable: true, value }),
+      useAdvisorCatalog: select => select(hooks.advisorCatalog.getSnapshot()),
+    }))
+    assert.ok(html.includes(locales[lang]['source.label']))
+    assert.match(html, /aria-pressed="true">Antigravity/)
+    assert.match(html, /value="preview"/)
+    assert.match(html, /value="high" selected/)
+    assert.doesNotMatch(html, /other|Max check rounds|最多查证轮数|Refresh models|刷新模型列表/)
+  }
+})
+
+test('the Web tool view shows source, duration and CLI diagnostics without inventing check rounds', async () => {
+  const { registeredSlots, locales } = await webPlugin()
+  const { component } = registeredSlots[2]
+  const route = { source: 'agy', model: '', reasoningEffort: 'high' }
+  const props = {
+    t: key => locales.en[key], callId: 'call',
+    useDisclosure: () => ({ expanded: true }),
+    useProjection: () => ({ call: { ...route, steps: [], currentAction: 'consulting' } }),
+  }
+  const args = { text: () => 'Can this race?' }
+  const running = renderToStaticMarkup(createElement(component, { ...props, phase: 'start', block: { args } }))
+  assert.match(running, /Antigravity · high · Consulting…/)
+  assert.doesNotMatch(running, /undefined|Checks/)
+  const block = {
+    args, isError: true, content: [{ type: 'text', text: 'Error: Advisor consultation failed' }],
+    meta: { ...route, durationMs: 1220, error: 'agy exited with code 7' },
+  }
+  const failed = renderToStaticMarkup(createElement(component, { ...props, phase: 'result', block }))
+  assert.match(failed, /Antigravity · high · Consultation failed · 1.2s/)
+  assert.match(failed, /Can this race\?/)
+  assert.match(failed, /agy exited with code 7/)
 })
