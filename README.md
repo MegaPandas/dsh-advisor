@@ -68,7 +68,7 @@ CLI calls start in the session’s working directory, or the DSH process directo
 
 | Plugin setting | Default | Range |
 | --- | --- | --- |
-| Timeout (`timeoutMs`), all sources | 120 seconds | 5–600 seconds in the UI, stored in milliseconds |
+| Timeout (`timeoutMs`), all sources | 10 minutes (600 seconds) | 5–1800 seconds in the UI, stored in milliseconds |
 | Max check rounds (`maxSteps`), DSH only | 5 rounds | 1–12 rounds |
 
 A DSH round can include multiple checks. At the limit the model gets one final chance to answer with tools disabled. A timeout or cancellation aborts the DSH request and pending check or stops the CLI process. An empty answer or a DSH answer cut short by the output limit fails the consultation.

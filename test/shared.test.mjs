@@ -3,7 +3,6 @@ import test from 'node:test'
 import {
   ADVISOR_COMMAND_USAGE,
   DEFAULT_MAX_STEPS,
-  DEFAULT_TIMEOUT_MS,
   formatAdvisorEffortCommand,
   formatAdvisorModelCommand,
   formatAdvisorResetCommand,
@@ -57,7 +56,10 @@ test('mergeAdvisorConfig applies defaults, bounds, and session overrides', () =>
 
   const fallback = mergeAdvisorConfig(undefined, undefined)
   assert.equal(fallback.maxSteps, DEFAULT_MAX_STEPS)
-  assert.equal(fallback.timeoutMs, DEFAULT_TIMEOUT_MS)
+  assert.equal(fallback.timeoutMs, 600_000)
+  assert.equal(mergeAdvisorConfig({ timeoutMs: 120_000 }, undefined).timeoutMs, 120_000)
+  assert.equal(mergeAdvisorConfig({ timeoutMs: 1_800_000 }, undefined).timeoutMs, 1_800_000)
+  assert.equal(mergeAdvisorConfig({ timeoutMs: 1_801_000 }, undefined).timeoutMs, 1_800_000)
   assert.equal(isAdvisorReady(fallback), false)
 })
 

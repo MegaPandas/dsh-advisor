@@ -14,9 +14,9 @@ export const PROJECTION_TURN_PROMPT_KEY = 'dsh-advisor:turnPrompt' as const
 export const DEFAULT_MAX_STEPS = 5
 export const MIN_MAX_STEPS = 1
 export const MAX_MAX_STEPS = 12
-export const DEFAULT_TIMEOUT_MS = 120_000
+export const DEFAULT_TIMEOUT_MS = 600_000
 export const MIN_TIMEOUT_MS = 5_000
-export const MAX_TIMEOUT_MS = 600_000
+export const MAX_TIMEOUT_MS = 1_800_000
 
 export const advisorSources = ['dsh', 'codex', 'agy'] as const
 export type AdvisorSource = typeof advisorSources[number]
