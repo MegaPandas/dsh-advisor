@@ -10,7 +10,7 @@ DSH Advisor is a read-only plugin for DeepSeek Harness inspired by MiniMax Code.
 
 ## Getting started
 
-Requires DSH Web `>=0.3.0-rc.1 <0.4.0` and Node.js 22 or later. Run this command to install or update the plugin, then restart DSH Web.
+Requires DSH Web `>=0.4.0-rc.1 <0.5.0` and Node.js 22 or later. Run this command to install or update the plugin, then restart DSH Web.
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-advisor@latest

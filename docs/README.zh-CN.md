@@ -10,7 +10,7 @@ DSH Advisor 是受 MiniMax Code 启发的 DeepSeek Harness 只读顾问插件。
 
 ## 安装与启用
 
-需要 DSH Web `>=0.3.0-rc.1 <0.4.0` 和 Node.js 22 或更高版本。安装或更新插件后，重启 DSH Web。
+需要 DSH Web `>=0.4.0-rc.1 <0.5.0` 和 Node.js 22 或更高版本。安装或更新插件后，重启 DSH Web。
 
 ```bash
 dsh plugin --profile web add @megapandas/dsh-advisor@latest
