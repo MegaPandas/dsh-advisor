@@ -177,7 +177,7 @@ export interface ClientSlotRegistration<Props = unknown> {
   inject?: (scope?: any) => Record<string, unknown>
 }
 
-export interface ClientContext extends CordisContext {
+export interface ClientContext extends Pick<CordisContext, 'effect'> {
   slots: {
     inject(slotName: string, register: () => () => void): () => void
     register<P>(spec: ClientSlotRegistration<P>, component: (props: P) => ReactNode): () => void

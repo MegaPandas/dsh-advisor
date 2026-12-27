@@ -381,7 +381,8 @@ async function webPlugin() {
   }
 
   exported.apply(fakeClientCtx)
-  assert.ok(exported.inject.includes('remote.models'))
+  assert.ok(exported.inject.includes('remote:models'))
+  assert.ok(exported.inject.includes('remote:commands'))
   return { registeredSlots, locales, events, requests: () => requests }
 }
 
